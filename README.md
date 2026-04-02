@@ -162,7 +162,7 @@ Then README will render them below:
 - Engineered and processed 500K+ transactions with missing-value handling, feature creation, and imbalance treatment (SMOTE).
 - Implemented monitoring dashboard to visualize live predictions, fraud alerts, and model behavior in real time.
 
-## Interview Explanation (Simple Version)
+## Explanation (Simple Version)
 
 Problem:
 - Fraud is rare, so models can become biased toward predicting normal transactions.
@@ -173,7 +173,7 @@ Approach:
 Real-time part:
 - Kafka simulates incoming transactions, predictor scores them instantly, and Streamlit shows the live outcomes.
 
-Why this project is strong:
+Why this project :
 - It covers data preparation, ML modeling, streaming, and monitoring in one complete system.
 
 ## Future Improvements
