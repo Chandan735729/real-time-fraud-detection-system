@@ -1,36 +1,182 @@
 # Real-Time Fraud Detection System
 
-A complete end-to-end machine learning project that detects fraudulent transactions and simulates real-time scoring with Kafka, then visualizes results in a live Streamlit dashboard.
+An end-to-end machine learning project that detects fraudulent transactions and simulates real-time fraud prediction using Kafka and Streamlit.
 
-This project was built as a portfolio project to demonstrate:
-- data analysis and feature engineering
-- handling imbalanced fraud data
-- model training and threshold tuning
-- real-time streaming + prediction pipeline
-- dashboard monitoring for live fraud alerts
+This project is built for portfolio, internship, and placement preparation, with a focus on practical learning and real-world workflow.
 
-## Project Architecture
+It covers the complete lifecycle of a real ML product: data understanding, feature engineering, imbalance handling, model training, streaming inference, and live monitoring.
 
-1. Batch data preparation: clean and transform transaction data
-2. Model training: train XGBoost and evaluate on validation data
-3. Streaming simulation: producer sends model-ready transactions to Kafka
-4. Real-time inference: consumer predicts fraud and writes logs
-5. Dashboard: Streamlit shows live transaction outcomes and alerts
+## Live Dashboard Preview
 
-## Tech Stack
+These screenshots show the final output of the project (real-time scoring + visual monitoring):
 
-- Python (Pandas, NumPy, scikit-learn)
-- XGBoost (main fraud model)
-- Kafka + Zookeeper (real-time stream simulation)
-- Streamlit (live dashboard)
-- Docker Compose (infrastructure setup)
+### Dashboard Overview (Live Metrics + Transactions)
 
-## Project Structure
+![Dashboard Overview](assets/images/dashboard-overview.png)
+
+### Probability Trend (Most Recent Predictions)
+
+![Dashboard Probability Trend](assets/images/dashboard-probability-trend.png)
+
+
+
+## 1. Project Title and Short Description
+
+Real-Time Fraud Detection System is a complete pipeline that starts from raw fraud data and ends with live fraud prediction on a dashboard.
+
+It combines data preprocessing, imbalance handling, model training, streaming simulation, and real-time monitoring.
+
+## 2. Problem Statement
+
+Fraud detection means identifying suspicious financial transactions before they cause loss.
+
+This is difficult because fraud data is highly imbalanced:
+- most transactions are normal
+- very few transactions are fraud
+
+Because of this imbalance, many models learn to predict only normal transactions. This project solves that challenge by using feature engineering and SMOTE, then applies the model in a real-time simulation setup.
+
+## 3. Project Overview
+
+What I built in simple steps:
+1. Loaded and analyzed IEEE-CIS fraud data.
+2. Cleaned missing values and engineered useful features.
+3. Balanced training data using SMOTE.
+4. Trained XGBoost and evaluated with fraud-focused metrics.
+5. Tuned prediction threshold for better precision-recall tradeoff.
+6. Simulated real-time transactions with Kafka.
+7. Predicted fraud in real time.
+8. Visualized results on a Streamlit dashboard.
+
+## 4. Tech Stack
+
+- Python
+- Pandas, NumPy
+- Scikit-learn
+- XGBoost
+- Imbalanced-learn (SMOTE)
+- Kafka + Zookeeper
+- Streamlit
+- Docker Compose
+
+## 5. Project Architecture (Flow)
+
+System flow:
+
+Raw Dataset -> Feature Engineering + SMOTE -> XGBoost Model -> Kafka Producer -> Real-Time Predictor -> Streamlit Dashboard
+
+Step-by-step working:
+1. Data is cleaned and converted into model-ready features.
+2. Model is trained on balanced training data.
+3. Producer sends transactions to Kafka topic.
+4. Predictor consumes messages, scores fraud probability, and flags fraud.
+5. Dashboard reads logs and shows live fraud analytics.
+
+## 6. Dataset Information
+
+Dataset: IEEE-CIS Fraud Detection
+
+Training transaction dataset stats:
+- Rows: 590,540
+- Columns: 394
+- Fraud percentage: 3.499%
+
+This confirms that fraud is a minority class, which makes the problem challenging and realistic.
+
+## 7. Key Features
+
+- Strong feature engineering pipeline
+    - missing value handling
+    - time and amount based features
+- Class imbalance handling using SMOTE
+- XGBoost-based fraud model
+- Real-time simulation with Kafka producer-consumer setup
+- Live fraud monitoring dashboard in Streamlit
+
+## 8. Model Performance
+
+Validation metrics (tuned threshold):
+
+- Precision: 0.6467
+- Recall: 0.4772
+- F1 Score: 0.5492
+- ROC-AUC: 0.9081
+
+Why ROC-AUC is important:
+- ROC-AUC shows how well the model separates fraud and non-fraud across many thresholds.
+- A value near 1.0 means strong separation power.
+- Here, 0.9081 indicates very good ranking ability for fraud risk.
+
+## 9. How to Run the Project
+
+### Step 1: Create and activate virtual environment
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+```
+
+### Step 2: Install dependencies
+
+```powershell
+pip install -r requirements.txt
+```
+
+### Step 3: Run data processing
+
+```powershell
+python scripts\features.py
+```
+
+### Step 4: Train model
+
+```powershell
+python scripts\train.py
+```
+
+### Step 5: Start Kafka (Docker)
+
+```powershell
+docker compose up -d
+```
+
+### Step 6: Run real-time pipeline
+
+Terminal A:
+
+```powershell
+python scripts\producer.py
+```
+
+Terminal B:
+
+```powershell
+python scripts\predict_stream.py
+```
+
+### Step 7: Run dashboard
+
+Terminal C:
+
+```powershell
+streamlit run scripts\dashboard.py
+```
+
+Open in browser:
+
+`http://localhost:8501`
+
+## 10. Project Structure
 
 ```text
 real-time-fraud-detection-system/
+├── assets/
+│   └── images/
+│       ├── dashboard-overview.png
+│       └──dashboard-probability-trend.png
 ├── config.py
 ├── docker-compose.yml
+├── README.md
 ├── requirements.txt
 ├── data/
 │   ├── train_transaction.csv
@@ -39,7 +185,8 @@ real-time-fraud-detection-system/
 │   ├── test_identity.csv
 │   ├── processed_train.csv
 │   ├── processed_val.csv
-│   └── processed_test.csv
+│   ├── processed_test.csv
+│   └── feature_names.txt
 ├── models/
 │   ├── xgboost_fraud_model.pkl
 │   ├── model_metrics.json
@@ -50,138 +197,25 @@ real-time-fraud-detection-system/
 ├── notebooks/
 │   └── 01_EDA.ipynb
 └── scripts/
-    ├── features.py
-    ├── train.py
-    ├── producer.py
-    ├── consumer.py
-    ├── predict_stream.py
-    └── dashboard.py
+        ├── features.py
+        ├── train.py
+        ├── producer.py
+        ├── consumer.py
+        ├── predict_stream.py
+        └── dashboard.py
 ```
 
-## Model Performance (Validation)
+## 11. Future Improvements
 
-Using the tuned threshold from `models/decision_threshold.json`:
+1. Add model monitoring (data drift and alert trend monitoring).
+2. Build an API layer for production deployment.
+3. Add automated tests for streaming and prediction modules.
+4. Compare with additional models like LightGBM and CatBoost.
 
-- Precision: 0.6467
-- Recall: 0.4772
-- F1 Score: 0.5492
-- ROC-AUC: 0.9081
+## 12. Resume Line
 
-Why this is good:
-- ROC-AUC above 0.90 means the model separates fraud vs normal very well.
-- Threshold tuning improved fraud precision strongly compared to default 0.5.
-
-## How To Run (Step-by-Step)
-
-### 1. Create and activate virtual environment
-
-```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-```
-
-### 2. Install dependencies
-
-```powershell
-pip install -r requirements.txt
-```
-
-### 3. Run feature engineering (Phase 2)
-
-```powershell
-python scripts\features.py
-```
-
-### 4. Train model (Phase 3)
-
-```powershell
-python scripts\train.py
-```
-
-### 5. Start Kafka services (Phase 4)
-
-```powershell
-docker compose up -d
-```
-
-### 6. Start real-time flow (Phase 5)
-
-Open two terminals:
-
-Terminal A:
-```powershell
-python scripts\producer.py
-```
-
-Terminal B:
-```powershell
-python scripts\predict_stream.py
-```
-
-### 7. Start dashboard (Phase 6)
-
-Terminal C:
-```powershell
-streamlit run scripts\dashboard.py
-```
-
-Open browser: `http://localhost:8501`
-
-## Dashboard Features
-
-- live scored transaction table
-- fraud vs normal count chart
-- fraud probability trend
-- recent fraud alerts table
-- auto-refresh controls
-
-## Dashboard Screenshots
-
-Add your captured images in `assets/images/` with these names:
-
-- `dashboard-overview.png`
-- `dashboard-probability-trend.png`
-
-Then README will render them below:
-
-![Dashboard Overview](assets/images/dashboard-overview.png)
-![Dashboard Probability Trend](assets/images/dashboard-probability-trend.png)
-
-## Key Learning Outcomes
-
-- handling severe class imbalance in fraud datasets
-- safely applying SMOTE only on training split
-- threshold tuning for practical precision/recall tradeoff
-- integrating batch-trained ML model into streaming workflow
-- building an interview-ready full pipeline from raw data to live UI
-
-## Resume Bullet Points
-
-- Built an end-to-end real-time fraud detection pipeline using XGBoost, Kafka, and Streamlit, with live scoring and alerting.
-- Improved fraud classification quality by threshold tuning, achieving 0.908 ROC-AUC and 0.549 F1 on validation data.
-- Engineered and processed 500K+ transactions with missing-value handling, feature creation, and imbalance treatment (SMOTE).
-- Implemented monitoring dashboard to visualize live predictions, fraud alerts, and model behavior in real time.
-
-## Explanation (Simple Version)
-
-Problem:
-- Fraud is rare, so models can become biased toward predicting normal transactions.
-
-Approach:
-- Cleaned data, engineered useful features, handled imbalance with SMOTE, trained XGBoost, then tuned decision threshold.
-
-Real-time part:
-- Kafka simulates incoming transactions, predictor scores them instantly, and Streamlit shows the live outcomes.
-
-Why this project :
-- It covers data preparation, ML modeling, streaming, and monitoring in one complete system.
-
-## Future Improvements
-
-- add model monitoring metrics (drift, alert frequency)
-- add API service layer for production deployment
-- add automated tests for streaming and prediction scripts
-- compare additional models (LightGBM, CatBoost)
+- Built a real-time fraud detection system using XGBoost, SMOTE, Kafka, and Streamlit, achieving 0.908 ROC-AUC on IEEE-CIS fraud data.
+- Designed an end-to-end pipeline from raw data preprocessing to live fraud prediction dashboard for practical production-style simulation.
 
 ## Author
 
