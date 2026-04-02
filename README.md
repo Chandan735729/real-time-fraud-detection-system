@@ -185,4 +185,4 @@ Why this project is strong:
 
 ## Author
 
-Chandan - Portfolio project for internships and placements.
+Chandan Saini
