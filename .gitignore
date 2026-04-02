@@ -1,0 +1,31 @@
+# Virtual environments
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Notebook checkpoints
+.ipynb_checkpoints/
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Runtime artifacts
+logs/*.csv
+logs/*.log
+models/*.pkl
+models/*.json
+
+# Large raw and processed datasets (keep placeholders only)
+data/*.csv
+!data/.gitkeep
+
+# Optional: keep this if you do not want committed metrics snapshots
+# !models/model_metrics.json
+# !models/decision_threshold.json
