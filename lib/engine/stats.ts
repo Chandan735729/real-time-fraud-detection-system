@@ -44,7 +44,7 @@ export function computeStats(records: TxnRecord[], nowMs = Date.now()) {
     }
     if (r.caseStatus === "open") openCases++;
     lat.push(r.result.latencyMs);
-    if (nowMs - r.createdAt < 60_000) tps++;
+    if (nowMs - r.createdAt < 10_000) tps++;
 
     const b = Math.floor((r.txn.ts * 1000 - start) / hourMs);
     if (b >= 0 && b < HOURS) series[b][d.toLowerCase() as "approve" | "review" | "decline"]++;
@@ -107,7 +107,7 @@ export function computeStats(records: TxnRecord[], nowMs = Date.now()) {
       falsePositiveRate: truth.legit ? truth.falsePositives / truth.legit : null,
     },
     latency: { avg: fixed(lat.reduce((a, b) => a + b, 0) / Math.max(lat.length, 1)), p50: pct(lat, 0.5), p95: pct(lat, 0.95), p99: pct(lat, 0.99) },
-    tps,
+    tps: Math.round((tps / 10) * 10) / 10,
     openCases,
     series,
     histogram: hist,

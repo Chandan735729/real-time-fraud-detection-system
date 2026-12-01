@@ -117,7 +117,8 @@ export async function scoreTransaction(txn: NormTxn, store: Store, opts: ScoreOp
 
   const record: TxnRecord = {
     id: txn.id,
-    createdAt: Date.now(),
+    // simulator back-fill keeps its event time so the feed/ages are honest; real API traffic uses arrival time
+    createdAt: txn.source === "simulator" ? Math.min(Date.now(), Math.round(txn.ts * 1000)) : Date.now(),
     txn,
     result,
     caseStatus: decision === "REVIEW" ? "open" : undefined,
