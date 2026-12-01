@@ -50,12 +50,13 @@ export function modelReasons(contribs: Contribution[], max = 5): Reason[] {
           ? "No earlier activity on this card (new / unseen card)"
           : (MISSING_TEXT[c.feature] ?? `${c.feature.replace(/_/g, " ")} not provided`)
         : (TEMPLATES[c.feature]?.(c.value) ?? `${c.feature} = ${c.value}`);
-    const direction = c.contrib > 0 ? ("increases_risk" as const) : ("decreases_risk" as const);
-    const dup = out.find((r) => r.text === text && r.direction === direction);
+    // features that share the same wording (e.g. all "no history" ones) merge into ONE reason with the net effect
+    const dup = out.find((r) => r.text === text);
     if (dup) dup.impact = Math.round((dup.impact + c.contrib) * 1000) / 1000;
-    else out.push({ code: `ML_${c.feature.toUpperCase()}`, kind: "model", direction, text, impact: Math.round(c.contrib * 1000) / 1000 });
+    else out.push({ code: `ML_${c.feature.toUpperCase()}`, kind: "model", direction: "increases_risk", text, impact: Math.round(c.contrib * 1000) / 1000 });
   }
-  return out.sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact));
+  for (const r of out) r.direction = r.impact >= 0 ? "increases_risk" : "decreases_risk";
+  return out.filter((r) => Math.abs(r.impact) >= 0.04).sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact));
 }
 
 const MISSING_TEXT: Record<string, string> = {

@@ -19,7 +19,21 @@
 
 > Semester-7 project (role: model development). Upgraded from a notebook + Kafka + Streamlit prototype into a **deployable fraud-scoring product**: a REST API any payment flow can call, Razorpay/Stripe webhook adapters, an explainable ML + rules engine, an analyst review queue, live-editable policy, and an operations console — running on **Vercel's free tier with no paid services**.
 
-<!--SCREENSHOTS-->
+## Screenshots
+
+> Captured from the running app. Traffic is **simulated** (clearly labelled in the UI); model metrics on the Model page are real held-out results.
+
+| | |
+|---|---|
+| ![Overview: live KPIs, decisions over time, why payments get flagged](assets/images/01-overview.jpg) | ![Decision explanation: reason codes plus exact TreeSHAP breakdown](assets/images/02-decision-explanation.jpg) |
+| **Overview & live demo** — KPIs, 24 h decisions, top flag reasons, live feed | **Explainable decision** — rule hits + model reasons + exact TreeSHAP for one DECLINE |
+| ![Model card: strategy comparison, ROC / PR curves, operating points](assets/images/03-model-card.jpg) | ![API playground: scoring a suspicious payment](assets/images/04-api-playground.jpg) |
+| **Model card** — SMOTE vs baseline vs class-weight, ROC/PR, feature importance | **API playground** — one JSON in, decision + reasons out |
+
+![Architecture: runtime path and offline training path](assets/images/05-architecture.jpg)
+
+*(The original Streamlit prototype screenshots are kept in [`legacy/screenshots`](legacy/screenshots).)*
+
 
 ## Why this is more than a notebook
 
@@ -49,6 +63,8 @@ npm test             # 432 checks: Python<->TypeScript model parity + engine + a
 No database, no API keys, no Docker needed. Open the app → **Start live stream**.
 
 ## 2. Five-minute demo script (for the viva)
+
+> Run it on the **[live demo](https://real-time-fraud-detection-sys-sainichandan930941-7547s-projects.vercel.app)** or locally. The public instance is shared and has a daily simulator budget (default 1,500 events/UTC day, see `SIM_DAILY_EVENT_BUDGET`) so it can't exhaust the free Redis quota — if the stream pauses with *Daily demo budget reached*, run it locally (`npm run dev`) or use **Reset demo** and try again tomorrow. Direct API calls are never budget-limited.
 
 1. **Overview** → pick *Realistic mix* → **Start live stream**. KPIs, 24 h chart and the decision feed update every second. The orange `Simulated traffic` pill is always visible — see *Honesty* below.
 2. Select **Card-testing attack** → *Fire 10*. A bot hammers one card with $0.50–$3 charges from a foreign IP: every attempt is escalated, and as the burst grows the *velocity* + *card-testing* rules push it from REVIEW to DECLINE (open a row to see which signals fired).

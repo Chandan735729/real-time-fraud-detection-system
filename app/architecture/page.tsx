@@ -1,4 +1,7 @@
 import { Card } from "@/components/ui";
+import { getModel } from "@/lib/model/gbdt";
+
+const TREES = getModel().meta.trees.length;
 
 const Box = ({ x, y, w = 150, h = 46, title, sub, tone = "n" }: { x: number; y: number; w?: number; h?: number; title: string; sub?: string; tone?: "n" | "a" | "g" | "w" }) => {
   const stroke = tone === "a" ? "#7c8cff" : tone === "g" ? "#34d399" : tone === "w" ? "#fbbf24" : "#2a3650";
@@ -34,7 +37,7 @@ export default function Architecture() {
           <Box x={212} y={110} w={120} title="Auth · rate limit" sub="API key / HMAC" />
           <Box x={352} y={110} w={120} title="Normalise" sub="validate · FX → USD" />
           <Box x={492} y={44} w={150} title="Card profile" sub="velocity · history" tone="a" />
-          <Box x={492} y={110} w={150} title="XGBoost (TS)" sub="292 trees · TreeSHAP" tone="a" />
+          <Box x={492} y={110} w={150} title="XGBoost (TS)" sub={`${TREES} trees · TreeSHAP`} tone="a" />
           <Box x={492} y={176} w={150} title="Rules + lists" sub="travel · velocity · block" tone="a" />
           <Box x={662} y={110} w={168} title="Decision engine" sub="noisy-OR · thresholds" tone="g" />
           <Box x={662} y={242} w={168} title="Policy (versioned)" sub="live-editable" />
