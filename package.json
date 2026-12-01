@@ -1,0 +1,25 @@
+{
+  "name": "fraudshield",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FraudShield - real-time payment fraud detection platform (XGBoost + SMOTE study, rules engine, Next.js on Vercel)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx tests/run.ts"
+  },
+  "dependencies": {
+    "next": "15.5.4",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "@types/react": "19.1.12",
+    "@types/react-dom": "19.1.9",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2"
+  }
+}

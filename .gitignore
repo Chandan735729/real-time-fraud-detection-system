@@ -29,3 +29,14 @@ data/*.csv
 # Optional: keep this if you do not want committed metrics snapshots
 # !models/model_metrics.json
 # !models/decision_threshold.json
+
+# Node / Next.js
+node_modules/
+.next/
+next-env.d.ts
+.env*.local
+.vercel/
+*.tsbuildinfo
+
+# training logs / smoke artifacts
+ml/_logs/

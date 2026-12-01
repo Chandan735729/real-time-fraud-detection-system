@@ -1,0 +1,71 @@
+import type { CardProfile, Policy, TxnRecord } from "@/lib/types";
+import { defaultPolicy } from "@/lib/engine/rules";
+import type { Store } from "./types";
+
+const MAX_RECORDS = 4000;
+
+export class MemoryStore implements Store {
+  readonly kind = "memory" as const;
+  private profiles = new Map<string, CardProfile>();
+  private records = new Map<string, TxnRecord>();
+  private order: string[] = []; // newest last
+  private policy: Policy | null = null;
+  private idem = new Map<string, string>();
+  private meta = new Map<string, string>();
+
+  async getProfile(cardId: string) {
+    return this.profiles.get(cardId) ?? null;
+  }
+  async putProfile(cardId: string, p: CardProfile) {
+    this.profiles.set(cardId, p);
+  }
+  async saveRecord(rec: TxnRecord) {
+    if (!this.records.has(rec.id)) {
+      this.order.push(rec.id);
+      if (this.order.length > MAX_RECORDS) {
+        const drop = this.order.splice(0, this.order.length - MAX_RECORDS);
+        for (const id of drop) this.records.delete(id);
+      }
+    }
+    this.records.set(rec.id, rec);
+  }
+  async getRecord(id: string) {
+    return this.records.get(id) ?? null;
+  }
+  async listRecords(limit: number) {
+    const out: TxnRecord[] = [];
+    for (let i = this.order.length - 1; i >= 0 && out.length < limit; i--) {
+      const r = this.records.get(this.order[i]);
+      if (r) out.push(r);
+    }
+    return out;
+  }
+  async getPolicy() {
+    if (!this.policy) this.policy = defaultPolicy();
+    return structuredClone(this.policy);
+  }
+  async setPolicy(p: Policy) {
+    this.policy = p;
+  }
+  async getIdempotent(key: string) {
+    return this.idem.get(key) ?? null;
+  }
+  async setIdempotent(key: string, id: string) {
+    this.idem.set(key, id);
+    if (this.idem.size > 5000) this.idem.delete(this.idem.keys().next().value as string);
+  }
+  async getMeta(key: string) {
+    return this.meta.get(key) ?? null;
+  }
+  async setMeta(key: string, v: string) {
+    this.meta.set(key, v);
+  }
+  async reset() {
+    this.profiles.clear();
+    this.records.clear();
+    this.order = [];
+    this.policy = null;
+    this.idem.clear();
+    this.meta.clear();
+  }
+}

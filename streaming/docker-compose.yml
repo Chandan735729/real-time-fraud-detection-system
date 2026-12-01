@@ -1,3 +1,5 @@
+# Local Kafka broker for the OPTIONAL streaming adapter (streaming/kafka_bridge.py).
+# Not needed for the Vercel deployment - the product ingests over HTTPS.
 
 services:
   zookeeper:
@@ -24,7 +26,3 @@ services:
       - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
       - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
       - KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0
-
-
-
-

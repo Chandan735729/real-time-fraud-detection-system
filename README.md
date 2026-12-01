@@ -1,222 +1,189 @@
-# Real-Time Fraud Detection System
+# FraudShield — Real-Time Payment Fraud Detection Platform
 
-An end-to-end machine learning project that detects fraudulent transactions and simulates real-time fraud prediction using Kafka and Streamlit.
+> Semester-7 project (role: model development). Upgraded from a notebook + Kafka + Streamlit prototype into a **deployable fraud-scoring product**: a REST API any payment flow can call, Razorpay/Stripe webhook adapters, an explainable ML + rules engine, an analyst review queue, live-editable policy, and an operations console — all running on **Vercel's free tier with no paid services**.
 
-This project is built for portfolio, internship, and placement preparation, with a focus on practical learning and real-world workflow.
+**Core idea:** every payment is scored in ~3 ms *before* it is captured and gets an `APPROVE / REVIEW / DECLINE` decision with plain-English reasons.
 
-It covers the complete lifecycle of a real ML product: data understanding, feature engineering, imbalance handling, model training, streaming inference, and live monitoring.
+| Original abstract | What it became |
+|---|---|
+| SMOTE for imbalance | Reproducible imbalance **study** (baseline vs class-weight vs SMOTE-NC) on a time-ordered split — see honest results below |
+| XGBoost classification | XGBoost trained in Python, **exported to JSON and run in pure TypeScript** (exact TreeSHAP explanations, parity-tested against Python) |
+| Apache Kafka streaming | Plain HTTPS ingestion (works with every PSP); Kafka kept as an **optional adapter** (`streaming/`) |
+| Streamlit dashboard | Next.js operations console (live feed, review queue, policy editor, model card, API playground) |
 
-## Live Dashboard Preview
+---
 
-These screenshots show the final output of the project (real-time scoring + visual monitoring):
-
-### Dashboard Overview (Live Metrics + Transactions)
-
-![Dashboard Overview](assets/images/dashboard-overview.png)
-
-### Probability Trend (Most Recent Predictions)
-
-![Dashboard Probability Trend](assets/images/dashboard-probability-trend.png)
-
-
-
-## 1. Project Title and Short Description
-
-Real-Time Fraud Detection System is a complete pipeline that starts from raw fraud data and ends with live fraud prediction on a dashboard.
-
-It combines data preprocessing, imbalance handling, model training, streaming simulation, and real-time monitoring.
-
-## 2. Problem Statement
-
-Fraud detection means identifying suspicious financial transactions before they cause loss.
-
-This is difficult because fraud data is highly imbalanced:
-- most transactions are normal
-- very few transactions are fraud
-
-Because of this imbalance, many models learn to predict only normal transactions. This project solves that challenge by using feature engineering and SMOTE, then applies the model in a real-time simulation setup.
-
-## 3. Project Overview
-
-What I built in simple steps:
-1. Loaded and analyzed IEEE-CIS fraud data.
-2. Cleaned missing values and engineered useful features.
-3. Balanced training data using SMOTE.
-4. Trained XGBoost and evaluated with fraud-focused metrics.
-5. Tuned prediction threshold for better precision-recall tradeoff.
-6. Simulated real-time transactions with Kafka.
-7. Predicted fraud in real time.
-8. Visualized results on a Streamlit dashboard.
-
-## 4. Tech Stack
-
-- Python
-- Pandas, NumPy
-- Scikit-learn
-- XGBoost
-- Imbalanced-learn (SMOTE)
-- Kafka + Zookeeper
-- Streamlit
-- Docker Compose
-
-## 5. Project Architecture (Flow)
-
-System flow:
-
-Raw Dataset -> Feature Engineering + SMOTE -> XGBoost Model -> Kafka Producer -> Real-Time Predictor -> Streamlit Dashboard
-
-Step-by-step working:
-1. Data is cleaned and converted into model-ready features.
-2. Model is trained on balanced training data.
-3. Producer sends transactions to Kafka topic.
-4. Predictor consumes messages, scores fraud probability, and flags fraud.
-5. Dashboard reads logs and shows live fraud analytics.
-
-## 6. Dataset Information
-
-Dataset: IEEE-CIS Fraud Detection
-
-Training transaction dataset stats:
-- Rows: 590,540
-- Columns: 394
-- Fraud percentage: 3.499%
-
-This confirms that fraud is a minority class, which makes the problem challenging and realistic.
-
-## 7. Key Features
-
-- Strong feature engineering pipeline
-    - missing value handling
-    - time and amount based features
-- Class imbalance handling using SMOTE
-- XGBoost-based fraud model
-- Real-time simulation with Kafka producer-consumer setup
-- Live fraud monitoring dashboard in Streamlit
-
-## 8. Model Performance
-
-Validation metrics (tuned threshold):
-
-- Precision: 0.6467
-- Recall: 0.4772
-- F1 Score: 0.5492
-- ROC-AUC: 0.9081
-
-Why ROC-AUC is important:
-- ROC-AUC shows how well the model separates fraud and non-fraud across many thresholds.
-- A value near 1.0 means strong separation power.
-- Here, 0.9081 indicates very good ranking ability for fraud risk.
-
-## 9. How to Run the Project
-
-### Step 1: Create and activate virtual environment
+## 1. Quick start (2 minutes)
 
 ```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
+npm install
+npm run dev          # http://localhost:3000
+npm test             # 432 checks: Python<->TypeScript model parity + engine + adapters
 ```
 
-### Step 2: Install dependencies
+No database, no API keys, no Docker needed. Open the app → **Start live stream**.
+
+## 2. Five-minute demo script (for the viva)
+
+1. **Overview** → pick *Realistic mix* → **Start live stream**. KPIs, 24 h chart and the decision feed update every second. The orange `Simulated traffic` pill is always visible — see *Honesty* below.
+2. Select **Card-testing attack** → *Fire 10*. A bot hammers one card with $0.50–$3 charges from a foreign IP: every attempt is escalated, and as the burst grows the *velocity* + *card-testing* rules push it from REVIEW to DECLINE (open a row to see which signals fired).
+3. Select **Impossible travel** → *Fire one*. Click the DECLINE row: the reason reads like *"New Delhi → London: 6,700 km in 12 min (33,500 km/h)"* (cities vary per run) plus the model's TreeSHAP bars.
+4. Open **Review queue** → click **Fraud** / **Legit** on a borderline payment. That label is stored as training data (Integrations → Retraining → CSV).
+5. **Rules & policy** → drag the *Decline* threshold down, save, fire again: behaviour changes on the next transaction, no redeploy. Add a card to the **Blocklist** → instant hard decline.
+6. **Integrations → Test console** → *Suspicious* preset → *Send*. Then **Razorpay & Stripe** → *Send signed test · suspicious*: a correctly HMAC-signed webhook goes through signature check → adapter → scoring. Show the forged-signature rejection with curl (below).
+7. **Model** → real held-out ROC/PR curves, the SMOTE comparison table, feature importance, limits.
+8. **Architecture** → the diagram of the whole system.
+
+## 3. How it works
+
+```
+  Checkout / Razorpay / Stripe / Kafka bridge
+                 │  HTTPS (Bearer key or HMAC-signed webhook)
+                 ▼
+   validate + normalise (26 currencies → USD)
+                 ▼
+   card profile (velocity, history)  ──►  24 features
+                 ▼
+   XGBoost (299 trees, TS runtime)  → calibrated P(fraud) + exact TreeSHAP
+   rules: velocity · card-testing · impossible travel · amount spike · new-card/high-value ·
+          geo≠billing · risky merchant · new device at night · disposable email · watch-list country
+   lists: blocklist (hard decline) / allowlist
+                 ▼
+   risk = 1 − (1 − p_model) × Π(1 − rule_weight)      → thresholds from versioned Policy
+                 ▼
+   APPROVE / REVIEW / DECLINE  + reasons[] + explanation[]   (stored; REVIEW opens a case)
+```
+
+* **Model in TypeScript.** `ml/train.py` exports trees + covers + calibration to `model/fraud_model.json`. `lib/model/gbdt.ts` evaluates them with XGBoost's own float32 split semantics and implements path-dependent TreeSHAP. `npm test` replays 24 real card histories (411 transactions) and asserts the TS features equal the Python features exactly and margins match to ~1e-5.
+* **State.** Per-card profile + decisions behind a tiny `Store` interface: in-memory by default; **Upstash Redis free tier** (plain `fetch`, no SDK) for durability across serverless instances.
+* **Security.** API keys (constant-time compare), per-key rate limit, Razorpay/Stripe HMAC verification (Stripe 5-min replay window), idempotency keys, input sanitisation + size limits, same-origin guard on console mutations, no raw PAN accepted.
+
+## 4. Model results (real, held-out)
+
+Data: IEEE-CIS Fraud Detection, 590,540 transactions, 3.50 % fraud. **Strict time split**: train 70 % → validation 15 % → test 15 % (later in time). Isotonic calibration and thresholds are fit on validation only; test is touched once.
+
+| Strategy | Valid PR-AUC | Test PR-AUC | Test ROC-AUC |
+|---|---|---|---|
+| **Baseline XGBoost (deployed)** | 0.230 | 0.135 | 0.791 |
+| Class weighting | 0.214 | 0.179 | 0.799 |
+| SMOTE-NC (train only) | 0.172 | 0.121 | 0.774 |
+
+Deployed model on the test period (after calibration): ROC-AUC **0.791**, PR-AUC **0.129** (3.7× lift over the 3.5 % base rate). With the review+decline thresholds the model alone flags ≈ 37 % of fraud while sending ≈ 7.5 % of genuine payments to review.
+
+**Read this honestly:**
+
+* **SMOTE did not help.** On a time-ordered split, SMOTE-NC was the *worst* arm. The project keeps SMOTE as a first-class experiment (`python ml/train.py --strategy smote`) and reports the result rather than assuming it wins. Class weighting looks better on the test period although validation preferred the baseline — with drift and a 3 % positive rate, that gap is within noise; selection is by validation PR-AUC by design.
+* **Why lower than the old 0.908 ROC-AUC?** The original model used all 229 anonymised Vesta features (`V*`, `C*`, `D*`, `M*`) which **no merchant can produce**, and a random split. A model that can be served from a real payment API may only use fields the API can receive (amount, time, card network/type, e-mail domains, device, per-card velocity/history). 0.79 on a time-ordered split with portable features is the honest deployable number.
+* **The hybrid engine is stronger than the model alone** because rules encode what a static dataset can't (e.g. "same card in two cities 12 minutes apart"). The Overview page's recall/precision come from the **built-in simulator**, which injects textbook attacks — it demonstrates the pipeline end-to-end, it is **not** a detection-rate benchmark.
+* To reach production accuracy, **retrain on the organisation's own labelled data** (the console exports analyst/chargeback labels as CSV).
+
+## 5. Deploy to Vercel (free)
 
 ```powershell
-pip install -r requirements.txt
+npm i -g vercel
+vercel            # first deploy (preview)
+vercel --prod
 ```
 
-### Step 3: Run data processing
+Or push to GitHub → *Import Project* on vercel.com (framework: Next.js, root directory: repo root). `.vercelignore` keeps the 2.8 GB `data/` folder and Python code out of the upload.
+
+### Environment variables (all optional — the demo works with none)
+
+| Variable | Purpose |
+|---|---|
+| `FRAUDSHIELD_API_KEYS` | Comma-separated keys for `/api/v1/*`. **Unset = public demo key** (shown in the console). Set this for any real use. |
+| `RAZORPAY_WEBHOOK_SECRET` | Secret configured on the Razorpay webhook. Unset = public demo secret. |
+| `STRIPE_WEBHOOK_SECRET` | Stripe endpoint signing secret. Unset = public demo secret. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Durable state. Create a free Redis at upstash.com (or the Vercel Marketplace integration, which sets `KV_REST_API_URL` / `KV_REST_API_TOKEN` — also supported). |
+
+> **Serverless note.** Without Upstash, state lives in each function instance's memory. Vercel reuses warm instances so the demo behaves, but a cold start resets history and parallel instances don't share it. Add Upstash (free) for a durable, consistent deployment.
+
+## 6. Use it from a real payment flow
+
+```bash
+curl -X POST https://YOUR-APP.vercel.app/api/v1/score \
+  -H "Authorization: Bearer $FRAUDSHIELD_KEY" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-10042" \
+  -d '{"amount":129.99,"currency":"USD",
+       "card":{"id":"card_fp_8f2a","network":"visa","type":"credit","country":"US"},
+       "customer":{"id":"cus_1","email":"alex@gmail.com"},
+       "merchant":{"category":"electronics"},
+       "device":{"id":"dev_9","type":"mobile","ip":"73.12.9.20"},
+       "geo":{"lat":40.71,"lon":-74.0,"country":"US","city":"New York"},
+       "billing":{"country":"US"}}'
+```
+
+Response: `decision`, `risk_score` (0-100), `model_probability`, `reasons[]`, `rules_triggered[]`, `explanation[]` (SHAP), `latency_ms`, `model_version`, `policy_version`.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/score` | Score a payment |
+| `GET /api/v1/transactions/:id` | Decision + case status |
+| `POST /api/v1/transactions/:id/feedback` | `{"label":"fraud"\|"legit"}` (chargebacks) |
+| `POST /api/v1/webhooks/razorpay` | Razorpay `payment.authorized/captured` (paise→₹, HMAC verified) |
+| `POST /api/v1/webhooks/stripe` | Stripe `payment_intent.created`, `charge.succeeded` (cents→$, HMAC + replay window) |
+| `GET /api/v1/health` | Liveness + model version |
+
+Integration pattern: call `/score` before capture → `APPROVE` capture · `REVIEW` step-up (3-D Secure/OTP) or hold + analyst queue · `DECLINE` cancel. Decide fail-open vs fail-closed for API timeouts (≈300 ms budget).
+
+Verify the webhook security yourself:
 
 ```powershell
-python scripts\features.py
+curl.exe -X POST http://localhost:3000/api/v1/webhooks/razorpay -H "x-razorpay-signature: forged" -d "{}"   # -> 401 bad_signature
 ```
 
-### Step 4: Train model
+## 7. Retrain on your own data
 
 ```powershell
-python scripts\train.py
+python -m venv venv; .\venv\Scripts\Activate.ps1
+pip install -r ml/requirements.txt
+python ml/train.py --data data                 # full run, ~2 minutes
+python ml/train.py --strategy smote            # force the SMOTE arm
+npm test                                       # proves the new JSON == Python
 ```
 
-### Step 5: Start Kafka (Docker)
+Outputs `model/fraud_model.json`, `model/metrics.json` (feeds the Model page) and `model/parity.json`. Commit and redeploy. Details in [ml/README.md](ml/README.md).
+
+## 8. Optional Kafka adapter
+
+Kafka needs always-on brokers, which serverless can't host — so it's an *adapter*, not a dependency:
 
 ```powershell
-docker compose up -d
+docker compose -f streaming/docker-compose.yml up -d
+python streaming/producer.py --rate 3
+python streaming/kafka_bridge.py --api http://localhost:3000 --key fs_test_demo_key_9f3a1c
 ```
 
-### Step 6: Run real-time pipeline
+(The bridge/producer are syntax-checked but were not run against a live broker in this environment.)
 
-Terminal A:
+## 9. Project layout
 
-```powershell
-python scripts\producer.py
+```
+app/                Next.js pages (console) + API route handlers
+  api/v1/           public API: score, transactions, feedback, webhooks, health
+  api/console/      console-only endpoints (stats, simulate, policy, model, export…)
+lib/model/          gbdt.ts (XGBoost + TreeSHAP in TS), features.ts (online features)
+lib/engine/         score pipeline, rules/policy, reasons, stats, case workflow
+lib/adapters/       generic validator, razorpay.ts, stripe.ts
+lib/store/          memory + Upstash adapters
+lib/sim/            traffic simulator (fraud scenarios)
+ml/                 train.py, features.py (offline twin of lib/model/features.ts)
+model/              fraud_model.json, metrics.json, parity.json (generated)
+tests/              run.ts (parity + engine), sim-eval.ts (simulator scoreboard)
+streaming/          optional Kafka producer / bridge / docker-compose
+legacy/             original semester-project scripts (Streamlit dashboard, Kafka consumer, old training, config)
 ```
 
-Terminal B:
+## 10. Known limits & roadmap
 
-```powershell
-python scripts\predict_stream.py
-```
+* Shipped model is trained on a public dataset; accuracy on a specific business needs retraining (pipeline + feedback export included).
+* FX rates are a static table; use a live feed in production.
+* Dashboard has no user login (demo build). Put it behind Vercel password protection / SSO before exposing real data; API is key-protected.
+* Roadmap: outbound decision webhooks, device-fingerprint graph features, scheduled retraining job, PSI drift monitoring, SSO + roles.
 
-### Step 7: Run dashboard
+## Dataset & references
 
-Terminal C:
-
-```powershell
-streamlit run scripts\dashboard.py
-```
-
-Open in browser:
-
-`http://localhost:8501`
-
-## 10. Project Structure
-
-```text
-real-time-fraud-detection-system/
-├── assets/
-│   └── images/
-│       ├── dashboard-overview.png
-│       └──dashboard-probability-trend.png
-├── config.py
-├── docker-compose.yml
-├── README.md
-├── requirements.txt
-├── data/
-│   ├── train_transaction.csv
-│   ├── train_identity.csv
-│   ├── test_transaction.csv
-│   ├── test_identity.csv
-│   ├── processed_train.csv
-│   ├── processed_val.csv
-│   ├── processed_test.csv
-│   └── feature_names.txt
-├── models/
-│   ├── xgboost_fraud_model.pkl
-│   ├── model_metrics.json
-│   └── decision_threshold.json
-├── logs/
-│   ├── realtime_predictions.csv
-│   └── fraud_alerts.csv
-├── notebooks/
-│   └── 01_EDA.ipynb
-└── scripts/
-        ├── features.py
-        ├── train.py
-        ├── producer.py
-        ├── consumer.py
-        ├── predict_stream.py
-        └── dashboard.py
-```
-
-## 11. Future Improvements
-
-1. Add model monitoring (data drift and alert trend monitoring).
-2. Build an API layer for production deployment.
-3. Add automated tests for streaming and prediction modules.
-4. Compare with additional models like LightGBM and CatBoost.
-
-## 12. Resume Line
-
-- Built a real-time fraud detection system using XGBoost, SMOTE, Kafka, and Streamlit, achieving 0.908 ROC-AUC on IEEE-CIS fraud data.
-- Designed an end-to-end pipeline from raw data preprocessing to live fraud prediction dashboard for practical production-style simulation.
-
-## Author
-
-Chandan Saini
+* IEEE-CIS Fraud Detection (Vesta / Kaggle).
+* Chawla, N.V. et al. (2002). *SMOTE: Synthetic Minority Over-sampling Technique.* JAIR 16.
+* Lundberg, S. et al. (2018). *Consistent Individualized Feature Attribution for Tree Ensembles* (TreeSHAP).
+* Apache Kafka, Razorpay and Stripe webhook documentation.
