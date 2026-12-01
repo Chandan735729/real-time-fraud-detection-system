@@ -28,6 +28,9 @@ export async function scoreAll(store: Store, events: NormTxn[], explain: boolean
 
 /** Idempotent: pre-populates a believable last-20h of activity the first time the console is opened. */
 export async function ensureSeeded(store: Store): Promise<void> {
+  // A durable store should hold real activity only: back-filling ~500 synthetic events over a network
+  // round-trip per call would also exceed serverless time limits. Start empty; use the generator to create traffic.
+  if (store.kind === "upstash") return;
   if (await store.getMeta("seeded")) return;
   let p = inflight.get(store);
   if (!p) {

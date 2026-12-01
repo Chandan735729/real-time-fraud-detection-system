@@ -96,6 +96,8 @@ Or push to GitHub → *Import Project* on vercel.com (framework: Next.js, root d
 | `STRIPE_WEBHOOK_SECRET` | Stripe endpoint signing secret. Unset = public demo secret. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Durable state. Create a free Redis at upstash.com (or the Vercel Marketplace integration, which sets `KV_REST_API_URL` / `KV_REST_API_TOKEN` — also supported). |
 
+> **Upstash behaviour.** With Upstash configured the console starts empty (no synthetic back-fill) and everything you generate or send persists across cold starts and instances; the policy read is cached for 3 s. Adapter protocol tested with `npx tsx tests/upstash-mock.ts`.
+>
 > **Serverless note.** Without Upstash, state lives in each function instance's memory. Vercel reuses warm instances so the demo behaves, but a cold start resets history and parallel instances don't share it. Add Upstash (free) for a durable, consistent deployment.
 
 ## 6. Use it from a real payment flow

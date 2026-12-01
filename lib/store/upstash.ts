@@ -57,15 +57,23 @@ export class UpstashStore implements Store {
     const [vals] = (await this.pipe([["MGET", ...ids.map((i) => this.k(`rec:${i}`))]])) as [(string | null)[]];
     return vals.filter(Boolean).map((v) => JSON.parse(v as string) as TxnRecord);
   }
+  private policyCache: { at: number; p: Policy } | null = null;
   async getPolicy() {
+    // short in-process cache: saves one network round-trip per scored transaction; edits propagate within 3 s
+    if (this.policyCache && Date.now() - this.policyCache.at < 3000) return structuredClone(this.policyCache.p);
     const [r] = await this.pipe([["GET", this.k("policy")]]);
-    if (r) return JSON.parse(r as string) as Policy;
-    const p = defaultPolicy();
-    await this.setPolicy(p);
-    return p;
+    let p: Policy;
+    if (r) p = JSON.parse(r as string) as Policy;
+    else {
+      p = defaultPolicy();
+      await this.setPolicy(p);
+    }
+    this.policyCache = { at: Date.now(), p };
+    return structuredClone(p);
   }
   async setPolicy(p: Policy) {
     await this.pipe([["SET", this.k("policy"), JSON.stringify(p)]]);
+    this.policyCache = { at: Date.now(), p };
   }
   async getIdempotent(key: string) {
     const [r] = await this.pipe([["GET", this.k(`idem:${key}`)]]);
@@ -82,6 +90,7 @@ export class UpstashStore implements Store {
     await this.pipe([["SET", this.k(`meta:${key}`), v]]);
   }
   async reset() {
+    this.policyCache = null;
     // namespaced scan-delete (demo only)
     let cursor = "0";
     do {
