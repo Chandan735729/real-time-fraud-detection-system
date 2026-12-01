@@ -60,6 +60,13 @@ export class MemoryStore implements Store {
   async setMeta(key: string, v: string) {
     this.meta.set(key, v);
   }
+  private counters = new Map<string, number>();
+  async incr(key: string, by: number) {
+    const v = (this.counters.get(key) ?? 0) + by;
+    this.counters.set(key, v);
+    if (this.counters.size > 500) this.counters.delete(this.counters.keys().next().value as string);
+    return v;
+  }
   async reset() {
     this.profiles.clear();
     this.records.clear();

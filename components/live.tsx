@@ -130,7 +130,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         await fire(undefined, Math.max(1, Math.round(rate)));
         void refresh();
       } catch (e) {
-        setError((e as Error).message);
+        const msg = (e as Error).message;
+        setError(msg);
+        if (/budget|rate/i.test(msg)) setRunning(false); // stop hammering a quota-limited demo
       } finally {
         busy.current = false;
       }

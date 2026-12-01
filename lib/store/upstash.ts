@@ -89,6 +89,10 @@ export class UpstashStore implements Store {
   async setMeta(key: string, v: string) {
     await this.pipe([["SET", this.k(`meta:${key}`), v]]);
   }
+  async incr(key: string, by: number, ttlSec: number) {
+    const [v] = await this.pipe([["INCRBY", this.k(`q:${key}`), by], ["EXPIRE", this.k(`q:${key}`), ttlSec]]);
+    return Number(v);
+  }
   async reset() {
     this.policyCache = null;
     // namespaced scan-delete (demo only)

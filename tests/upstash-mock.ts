@@ -18,6 +18,8 @@ function run(cmd: (string | number)[]): unknown {
   switch (String(op).toUpperCase()) {
     case "GET": return kv.get(k) ?? null;
     case "SET": kv.set(k, String(a[1])); return "OK";
+    case "INCRBY": { const v = Number(kv.get(k) ?? 0) + Number(a[1]); kv.set(k, String(v)); return v; }
+    case "EXPIRE": return 1;
     case "EXISTS": return kv.has(k) ? 1 : 0;
     case "LPUSH": { const l = lists.get(k) ?? []; l.unshift(String(a[1])); lists.set(k, l); return l.length; }
     case "LTRIM": { const l = lists.get(k) ?? []; lists.set(k, l.slice(Number(a[1]), Number(a[2]) + 1)); return "OK"; }
@@ -69,6 +71,7 @@ function run(cmd: (string | number)[]): unknown {
   // a second store instance (= another serverless instance) sees the same state
   const other = new UpstashStore(url, TOKEN);
   ok("second instance sees shared state", (await other.getProfile("card_up"))?.n === 2 && (await other.listRecords(5)).length === 2);
+  ok("quota counter increments atomically", (await store.incr("sim:d", 5, 60)) === 5 && (await other.incr("sim:d", 7, 60)) === 12);
   await store.reset();
   ok("reset clears namespace", (await other.listRecords(5)).length === 0 && (await other.getProfile("card_up")) === null);
   ok("bad token rejected", await new UpstashStore(url, "nope").getMeta("x").then(() => false, () => true));

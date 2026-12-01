@@ -16,6 +16,8 @@ export interface Store {
   setIdempotent(key: string, recordId: string): Promise<void>;
   getMeta(key: string): Promise<string | null>;
   setMeta(key: string, value: string): Promise<void>;
+  /** atomic counter used for quotas; returns the new value. Key should embed its period (e.g. a date). */
+  incr(key: string, by: number, ttlSec: number): Promise<number>;
   /** wipe everything (demo reset) */
   reset(): Promise<void>;
 }

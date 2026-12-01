@@ -75,7 +75,7 @@ export default function Overview() {
         <Kpi label="Transactions scored" value={s ? fmtNum(s.totals.count) : "–"} detail={s ? `${fmtUsd(s.totals.amountUsd)} total volume` : undefined} icon={Icons.bolt} />
         <Kpi label="Fraud prevented" tone="ok" value={t ? fmtUsd(t.savedUsd) : "–"} detail={t ? `${t.caught} of ${t.fraud} fraud attempts stopped (sim truth)` : undefined} icon={Icons.shield} />
         <Kpi label="Approval rate" value={s ? fmtPct(s.rates.approval) : "–"} detail={s ? `${fmtPct(s.rates.review)} review · ${fmtPct(s.rates.decline)} decline` : undefined} icon={Icons.dollar} />
-        <Kpi label="Decision latency (p95)" tone="ok" value={s ? `${s.latency.p95} ms` : "–"} detail={s ? `avg ${s.latency.avg} ms · p99 ${s.latency.p99} ms (scoring only)` : undefined} icon={Icons.clock} />
+        <Kpi label="Decision latency (p95)" tone="ok" value={s ? `${s.latency.p95} ms` : "–"} detail={s ? `avg ${s.latency.avg} ms · p99 ${s.latency.p99} ms (incl. store round-trips)` : undefined} icon={Icons.clock} />
       </div>
       <div className="grid g4">
         <Kpi label="Fraud recall" value={fmtPct(t?.recall)} detail="share of fraud flagged (simulated truth)" />
