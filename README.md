@@ -1,8 +1,33 @@
-# FraudShield — Real-Time Payment Fraud Detection Platform
+<div align="center">
 
-> Semester-7 project (role: model development). Upgraded from a notebook + Kafka + Streamlit prototype into a **deployable fraud-scoring product**: a REST API any payment flow can call, Razorpay/Stripe webhook adapters, an explainable ML + rules engine, an analyst review queue, live-editable policy, and an operations console — all running on **Vercel's free tier with no paid services**.
+# 🛡️ FraudShield — Real-Time Payment Fraud Detection
 
-**Core idea:** every payment is scored in ~3 ms *before* it is captured and gets an `APPROVE / REVIEW / DECLINE` decision with plain-English reasons.
+**Score every payment in ~3 ms, before it is captured. Approve · Review · Decline — with reasons.**
+
+[![Live demo](https://img.shields.io/badge/live%20demo-open-34d399?style=for-the-badge&logo=vercel&logoColor=white)](https://real-time-fraud-detection-sys-sainichandan930941-7547s-projects.vercel.app)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org)
+[![XGBoost](https://img.shields.io/badge/XGBoost-299%20trees-ef7b00)](https://xgboost.ai)
+[![Tests](https://img.shields.io/badge/tests-432%20passing-34d399)](#1-quick-start-2-minutes)
+[![Free tier](https://img.shields.io/badge/cost-%240%20(Vercel%20%2B%20Upstash%20free)-7c8cff)](#5-deploy-to-vercel-free)
+
+**[▶ Live demo](https://real-time-fraud-detection-sys-sainichandan930941-7547s-projects.vercel.app)** ·
+[Integrations & API playground](https://real-time-fraud-detection-sys-sainichandan930941-7547s-projects.vercel.app/integrations) ·
+[Model card](https://real-time-fraud-detection-sys-sainichandan930941-7547s-projects.vercel.app/model) ·
+[Architecture](https://real-time-fraud-detection-sys-sainichandan930941-7547s-projects.vercel.app/architecture)
+
+</div>
+
+> Semester-7 project (role: model development). Upgraded from a notebook + Kafka + Streamlit prototype into a **deployable fraud-scoring product**: a REST API any payment flow can call, Razorpay/Stripe webhook adapters, an explainable ML + rules engine, an analyst review queue, live-editable policy, and an operations console — running on **Vercel's free tier with no paid services**.
+
+<!--SCREENSHOTS-->
+
+## Why this is more than a notebook
+
+* **A product, not a model.** The XGBoost model is one component of a decision engine with rules, lists, case management, policy versioning, idempotent API, signed webhooks and persistence.
+* **Explainable.** Every decision carries reason codes and an exact TreeSHAP breakdown an analyst can read.
+* **Honest evaluation.** Time-ordered split, calibrated probabilities, SMOTE benchmarked and reported even though it lost, simulator numbers clearly labelled as simulated.
+* **Verified train/serve parity.** The model trained in Python runs in TypeScript; 432 automated checks prove the features, scores and SHAP values match.
+* **Costs nothing.** Vercel Hobby + Upstash Redis free tier, with a built-in daily budget so a public demo cannot burn the free quota.
 
 | Original abstract | What it became |
 |---|---|
@@ -87,6 +112,8 @@ vercel --prod
 
 Or push to GitHub → *Import Project* on vercel.com (framework: Next.js, root directory: repo root). `.vercelignore` keeps the 2.8 GB `data/` folder and Python code out of the upload.
 
+The live demo runs on Vercel with **Upstash Redis (free plan) connected through the Vercel Marketplace**, so state persists across cold starts and serverless instances.
+
 ### Environment variables (all optional — the demo works with none)
 
 | Variable | Purpose |
@@ -94,6 +121,7 @@ Or push to GitHub → *Import Project* on vercel.com (framework: Next.js, root d
 | `FRAUDSHIELD_API_KEYS` | Comma-separated keys for `/api/v1/*`. **Unset = public demo key** (shown in the console). Set this for any real use. |
 | `RAZORPAY_WEBHOOK_SECRET` | Secret configured on the Razorpay webhook. Unset = public demo secret. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe endpoint signing secret. Unset = public demo secret. |
+| `SIM_DAILY_EVENT_BUDGET` | Max simulator events per UTC day (default 1500) — protects the free Redis quota on a public demo. Real `/api/v1/*` calls are not affected. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Durable state. Create a free Redis at upstash.com (or the Vercel Marketplace integration, which sets `KV_REST_API_URL` / `KV_REST_API_TOKEN` — also supported). |
 
 > **Upstash behaviour.** With Upstash configured the console starts empty (no synthetic back-fill) and everything you generate or send persists across cold starts and instances; the policy read is cached for 3 s. Adapter protocol tested with `npx tsx tests/upstash-mock.ts`.

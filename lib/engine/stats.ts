@@ -13,6 +13,34 @@ export function effectiveDecision(r: TxnRecord): Decision | "PENDING" {
   return r.result.decision;
 }
 
+/** Stable, human labels for aggregated "why flagged" rows (individual reasons embed values, so group by code). */
+const MODEL_LABELS: Record<string, string> = {
+  ML_AMT: "Unusual transaction amount",
+  ML_LOG_AMT: "Unusual transaction amount",
+  ML_AMT_FRAC: "Amount precision pattern",
+  ML_HOUR: "Time of day",
+  ML_DOW: "Day of week",
+  ML_CARD_NETWORK: "Card network",
+  ML_CARD_TYPE: "Card type (credit)",
+  ML_P_EMAIL_RISK: "Purchaser e-mail domain risk",
+  ML_R_EMAIL_RISK: "Recipient e-mail domain risk",
+  ML_EMAIL_MATCH: "E-mail domains differ",
+  ML_DEVICE_TYPE: "Device type",
+  ML_N_1H: "Many transactions in the last hour",
+  ML_N_24H: "Many transactions in 24 h",
+  ML_N_7D: "Transaction frequency (7 d)",
+  ML_SUM_24H: "High spend in 24 h",
+  ML_SEC_SINCE_LAST: "Very short time since previous transaction",
+  ML_N_PRIOR: "Little card history",
+  ML_CARD_AGE_SEC: "Newly seen card",
+  ML_AMT_MEAN_PRIOR: "No earlier activity on this card",
+  ML_AMT_RATIO: "Amount far above card average",
+  ML_AMT_Z: "Amount far above card normal spend",
+  ML_AMT_MAX_PRIOR: "No earlier activity on this card",
+  ML_AMT_OVER_MAX: "Larger than any previous purchase",
+  ML_N_DIST_EMAIL_PRIOR: "Multiple e-mail domains on one card",
+};
+
 const pct = (arr: number[], p: number) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] : 0);
 
 export function computeStats(records: TxnRecord[], nowMs = Date.now()) {
@@ -75,10 +103,11 @@ export function computeStats(records: TxnRecord[], nowMs = Date.now()) {
     if (flagged) {
       for (const x of r.result.reasons) {
         if (x.direction !== "increases_risk") continue;
-        const cur = reasons.get(x.code) ?? { text: x.code, count: 0 };
+        // group by the human label so codes that share a label (e.g. the two "no history" features) merge into one row
+        const label = x.kind === "rule" ? x.text.split(":")[0] : (MODEL_LABELS[x.code] ?? x.text.replace(/[\d.$,%]+/g, "#"));
+        const cur = reasons.get(label) ?? { text: label, count: 0 };
         cur.count++;
-        cur.text = x.kind === "rule" ? x.text.split(":")[0] : x.text.replace(/[\d.$,%]+/g, "#");
-        reasons.set(x.code, cur);
+        reasons.set(label, cur);
       }
     }
     const cat = r.txn.merchantCategory ?? "unknown";
