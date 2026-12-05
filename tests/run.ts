@@ -61,6 +61,7 @@ async function parity() {
         browser: e.browser,
         screen: e.screen,
         model: e.model,
+        accountAgeDays: e.account_age_days,
       },
       prof,
       model.meta,

@@ -93,14 +93,19 @@ export default function PolicyPage() {
         </div>
       </Card>
 
-      <Card title="Rules" sub="each triggered rule adds independent evidence: risk = 1 − (1 − p_model) × Π(1 − weight)">
+      <Card title="Rules" sub="each triggered rule adds independent evidence: risk = 1 − (1 − p_model) × Π(1 − weight). Rules real data could test carry weights fitted by ml/calibrate_engine.py; a weight of 0 means the model already covers that signal better.">
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {p.rules.map((r, i) => (
             <div key={r.id} className="card" style={{ padding: 14, background: "var(--bg2)", opacity: r.enabled ? 1 : 0.55 }}>
               <div className="row-flex" style={{ alignItems: "flex-start" }}>
                 <Switch on={r.enabled} onChange={(v) => upd((x) => { x.rules[i].enabled = v; })} />
                 <div style={{ flex: 1, minWidth: 240 }}>
-                  <b>{r.name}</b> <span className="mono faint" style={{ fontSize: 11 }}>{r.id}</span>
+                  <b>{r.name}</b> <span className="mono faint" style={{ fontSize: 11 }}>{r.id}</span>{" "}
+                  {r.calibrated ? (
+                    <span className="badge ok" title="Weight fitted on real labelled transactions by ml/calibrate_engine.py">fitted on real data</span>
+                  ) : (
+                    <span className="badge mute" title="Real data could not test this rule; weight is a domain-knowledge default - recalibrate with your own labels">domain default</span>
+                  )}
                   <div className="muted" style={{ fontSize: 12.5 }}>{r.description}</div>
                 </div>
                 <div style={{ width: 200 }}>

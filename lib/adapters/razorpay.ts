@@ -51,7 +51,7 @@ export function fromRazorpay(evt: unknown): NormResult {
         type: p.card?.type,
         country: p.card?.international ? undefined : "IN",
       },
-      customer: { id: p.contact, email: p.email },
+      customer: { id: p.contact, email: p.email, account_age_days: notes.account_age_days ? Number(notes.account_age_days) : undefined, created_at: notes.customer_created_at },
       merchant: { category: notes.category, country: "IN" },
       device: { id: notes.device_id, type: notes.device_type, ip: notes.ip, user_agent: notes.user_agent, os: notes.os, browser: notes.browser, screen: notes.screen, model: notes.device_model },
       billing: { country: p.card?.international ? undefined : "IN" },

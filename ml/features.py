@@ -67,6 +67,8 @@ FEATURES = [
     "screen_w",
     "screen_h",
     "device_brand",
+    # --- account (v4): days since the customer account / card relationship started ---
+    "account_age_days",
     # --- feedback (v3): outcomes of this card's EARLIER payments that are already known ---
     "prior_fraud_labels",
     "prior_labels_known",
@@ -268,5 +270,8 @@ def build_features(df: pd.DataFrame, email_maps: dict, email_prior: float, oof_t
     out["screen_w"] = wh[0].to_numpy()
     out["screen_h"] = wh[1].to_numpy()
     out["device_brand"] = family(df["model_raw"], BRAND_RULES)
+
+    # ---- v4 account age (days, integer like the API sends it) ----
+    out["account_age_days"] = df["account_age_raw"].to_numpy(dtype="float64") if "account_age_raw" in df.columns else np.nan
 
     return out[FEATURES]  # hour/dow computed above are intentionally not returned

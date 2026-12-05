@@ -52,6 +52,7 @@ export async function scoreTransaction(txn: NormTxn, store: Store, opts: ScoreOp
       browser: txn.deviceBrowser,
       screen: txn.deviceScreen,
       model: txn.deviceModel,
+      accountAgeDays: txn.accountAgeDays,
     },
     profile,
     model.meta,

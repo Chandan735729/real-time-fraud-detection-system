@@ -63,6 +63,8 @@ export interface Customer {
   home: City;
   devices: SimDevice[];
   avgUsd: number;
+  /** days since the customer signed up */
+  ageDays: number;
   cats: string[];
   ip: string;
 }
@@ -115,6 +117,7 @@ export function customerAt(i: number): Customer {
     home,
     devices: Array.from({ length: nd }, (_, k) => deviceKit(r, `dev_${i}_${k}`, r.chance(0.6) ? "mobile" : "desktop")),
     avgUsd: Math.exp(3.0 + r.normal() * 0.55), // median ~ $20
+    ageDays: r.int(20, 2500),
     cats: Array.from({ length: 4 }, () => r.pick(CATEGORIES)),
     ip: `${r.int(11, 223)}.${r.int(0, 255)}.${r.int(0, 255)}.${r.int(1, 254)}`,
   };
@@ -150,6 +153,7 @@ function base(c: Customer, ts: number, r: Rng): NormTxn {
     cardType: c.type,
     cardCountry: c.home.country,
     customerId: c.customerId,
+    accountAgeDays: c.ageDays,
     email: c.email,
     merchantId: `m_${r.int(1, 60)}`,
     merchantCategory: r.pick(c.cats),
@@ -186,6 +190,7 @@ export function cardTesting(now: number, r: Rng): NormTxn[] {
     ...pickCustomer(r),
     idx: -1,
     cardId: `card_x${r.int(100000, 999999).toString(36)}`,
+    ageDays: 0, // freshly created account for the stolen card
     customerId: `cus_x${r.int(1000, 9999)}`,
     email: `${r.pick(FIRST)}${r.int(100, 999)}@${r.pick(BAD_DOMAINS)}`,
     devices: [deviceKit(r, `dev_bot_${r.int(1, 999)}`, "desktop")],
@@ -258,6 +263,7 @@ export function highValueNewCard(now: number, r: Rng): NormTxn[] {
   const nc: Customer = {
     ...home,
     cardId: `card_n${r.int(100000, 9999999).toString(36)}`,
+    ageDays: r.int(0, 1),
     customerId: `cus_n${r.int(1000, 99999)}`,
     email: `${r.pick(FIRST)}${r.int(100, 9999)}@${r.pick(BAD_DOMAINS)}`,
     home: city,

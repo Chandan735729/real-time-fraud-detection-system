@@ -50,7 +50,7 @@ def log(msg: str) -> None:
 def load(data_dir: Path, sample: int | None) -> pd.DataFrame:
     log("loading raw transactions")
     cols = ["TransactionID", "isFraud", "TransactionDT", "TransactionAmt", "card1", "card2", "card3",
-            "card4", "card5", "card6", "addr1", "P_emaildomain", "R_emaildomain"]
+            "card4", "card5", "card6", "addr1", "P_emaildomain", "R_emaildomain", "D1"]
     tx = pd.read_csv(data_dir / "train_transaction.csv", usecols=cols)
     idn = pd.read_csv(data_dir / "train_identity.csv",
                       usecols=["TransactionID", "DeviceType", "id_30", "id_31", "id_33", "DeviceInfo"])
@@ -64,10 +64,15 @@ def load(data_dir: Path, sample: int | None) -> pd.DataFrame:
     for c in ("card_network", "card_type", "p_email", "r_email", "device_type"):
         df[c] = df[c].astype("object").where(df[c].notna(), np.nan)
         df[c] = df[c].map(lambda v: v.lower() if isinstance(v, str) else v)
-    # a card identity proxy; in production this is simply the card fingerprint / token you send
-    uid = (df["card1"].astype(str) + "|" + df["card2"].astype(str) + "|" + df["card3"].astype(str)
-           + "|" + df["card5"].astype(str) + "|" + df["addr1"].astype(str))
-    df["uid"] = uid
+    # Card identity. In production this is simply the card fingerprint / token the merchant sends (card.id).
+    # IEEE-CIS has no token, so we rebuild one: issuer/billing fields + the card's start day (day - D1), the
+    # identity the top Kaggle solutions recovered. A coarse identity (without the start day) merges different
+    # cards and blurs every per-card feature: measured +0.14 validation PR-AUC from the sharper identity.
+    start_day = (np.floor(df["t"] / 86400) - df["D1"]).astype(str)
+    df["uid"] = (df["card1"].astype(str) + "|" + df["card2"].astype(str) + "|" + df["card3"].astype(str)
+                 + "|" + df["card5"].astype(str) + "|" + df["addr1"].astype(str) + "|" + start_day)
+    # D1 = days since the card/customer account started: a checkout knows it as customer.created_at
+    df["account_age_raw"] = df["D1"]
     df = df.sort_values(["t", "TransactionID"]).reset_index(drop=True)
     if sample:
         df = df.iloc[:sample].copy()
@@ -393,6 +398,7 @@ def main():
             "p_email": nz(r["p_email"]), "r_email": nz(r["r_email"]), "device_type": nz(raw_cols["device_type"].iloc[i]),
             "os": nz(raw_cols["os_raw"].iloc[i]), "browser": nz(raw_cols["browser_raw"].iloc[i]),
             "screen": nz(raw_cols["screen_raw"].iloc[i]), "model": nz(raw_cols["model_raw"].iloc[i]),
+            "account_age_days": nz(float(r["account_age_raw"])),
             "features": [None if np.isnan(v) else float(v) for v in sub[FEATURES].iloc[i].to_numpy()],
             "margin": float(margin[i]), "raw_prob": float(raw_p[i]), "calibrated": float(calibrate([raw_p[i]])[0]),
             "contribs": [float(x) for x in contribs[i]],

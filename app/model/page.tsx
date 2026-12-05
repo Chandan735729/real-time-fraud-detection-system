@@ -17,7 +17,9 @@ type Metrics = {
   feature_importance: { feature: string; gain: number }[];
   legacy_benchmark: { note: string; roc_auc: number; precision: number; recall: number; f1: number };
 };
-type ModelResp = { metrics: Metrics; model: { version: string; strategy: string; trees: number; features: string[]; thresholds: { review: number; decline: number } } };
+type EngineRes = { pr_auc: number; roc_auc: number; fraud_flagged: number; fraud_declined: number; genuine_review: number; genuine_declined: number };
+type Engine = { rule_weights: Record<string, number>; thresholds: { review: number; decline: number }; test_before: EngineRes; test_after: EngineRes };
+type ModelResp = { engine: Engine; metrics: Metrics; model: { version: string; strategy: string; trees: number; features: string[]; thresholds: { review: number; decline: number } } };
 
 const STRAT: Record<string, string> = { none: "Baseline (no resampling)", weight: "Class weighting (scale_pos_weight)", smote: "SMOTE-NC oversampling (train only)", tuned: "Tuned XGBoost (GPU search + recency weights)" };
 
@@ -94,6 +96,46 @@ export default function ModelPage() {
           </p>
         </Card>
       </div>
+
+      <Card title="Deployed decision engine on real data" sub="model + rules, untouched test period · fitted by ml/calibrate_engine.py">
+        <table className="tbl">
+          <thead><tr><th>Engine</th><th className="num">PR-AUC</th><th className="num">ROC-AUC</th><th className="num">Fraud flagged</th><th className="num">Fraud declined</th><th className="num">Genuine → review</th><th className="num">Genuine declined</th></tr></thead>
+          <tbody>
+            {([["Hand-set rules (before audit)", d.engine.test_before, false], ["Calibrated rules (deployed)", d.engine.test_after, true]] as [string, EngineRes, boolean][]).map(([l, e, dep]) => (
+              <tr key={l}>
+                <td>{l} {dep && <Badge kind="ok">deployed</Badge>}</td>
+                <td className="num">{e.pr_auc.toFixed(3)}</td><td className="num">{e.roc_auc.toFixed(3)}</td>
+                <td className="num">{fmtPct(e.fraud_flagged)}</td><td className="num">{fmtPct(e.fraud_declined)}</td>
+                <td className="num">{fmtPct(e.genuine_review)}</td><td className="num">{fmtPct(e.genuine_declined, 2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted" style={{ fontSize: 13, margin: "12px 0 0" }}>
+          A live audit replayed held-out transactions through the production API: hand-set rules (tuned for the simulator) were penalising genuine customers. Rules real data can test now carry fitted weights; auto-decline requires ≥ 75 % precision on validation (review ≥ {(d.engine.thresholds.review * 100).toFixed(1)}, decline ≥ {(d.engine.thresholds.decline * 100).toFixed(1)} risk).
+        </p>
+      </Card>
+
+      <Card title="How this compares" sub="IEEE-CIS results reported elsewhere - protocols differ, read the notes">
+        <table className="tbl">
+          <thead><tr><th>System</th><th className="num">ROC-AUC</th><th>Features</th><th>Evaluation</th></tr></thead>
+          <tbody>
+            {[
+              ["Kaggle 1st place (ensemble, 2019)", "0.946", "all columns incl. anonymised Vesta V/C/D/M + client-ID aggregations", "Kaggle private leaderboard, later period"],
+              ["Amazon FDB · AFD / Auto-sklearn", "0.938 – 0.940 / 0.932", "67 dataset features", "FDB standard test split"],
+              ["Amazon FDB · CatBoost / LightGBM / RF", "0.921 – 0.923", "67 dataset features", "FDB standard test split"],
+              ["Amazon FDB · H2O / AutoGluon", "0.890 / 0.855", "67 dataset features", "FDB standard test split"],
+              ["This project · old semester model", "0.908", "all 229 anonymised features", "random split"],
+              [`FraudShield ${m.version} (this model)`, m.test.roc_auc.toFixed(3), `${d.model.features.length} fields a real merchant can send`, "strict later-time test, never tuned on"],
+            ].map(([a, b, c, e]) => (
+              <tr key={a}><td className="wrap">{a}</td><td className="num"><b>{b}</b></td><td className="wrap muted">{c}</td><td className="wrap muted">{e}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted" style={{ fontSize: 13, margin: "12px 0 0" }}>
+          Higher numbers elsewhere mostly come from the 300+ anonymised Vesta columns, which no merchant can produce, and from easier split protocols. On a random split this model scores ROC-AUC 0.912 (validation) - the same protocol many papers use. Sources: NVIDIA developer blog (1st-place write-up), Amazon Fraud Dataset Benchmark (arXiv 2208.14417).
+        </p>
+      </Card>
 
       <Card title="Limits & how to read this" sub="read before quoting numbers">
         <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>

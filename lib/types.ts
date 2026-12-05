@@ -18,6 +18,8 @@ export interface NormTxn {
   cardType?: string;
   cardCountry?: string;
   customerId?: string;
+  /** whole days since the customer account started (from customer.created_at or customer.account_age_days) */
+  accountAgeDays?: number;
   email?: string;
   recipientEmail?: string;
   merchantId?: string;

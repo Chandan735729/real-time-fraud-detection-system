@@ -44,7 +44,8 @@ for r in sub.itertuples(index=False):
         "amount": round(float(r.amt), 3),
         "currency": "USD",
         "card": {k: v for k, v in {"id": ids[r.uid], "network": nz(r.card_network), "type": nz(r.card_type)}.items() if v is not None},
-        "customer": {"email": f"buyer@{r.p_email}"} if nz(r.p_email) else {},
+        "customer": {k: v for k, v in {"email": f"buyer@{r.p_email}" if nz(r.p_email) else None,
+                                         "account_age_days": nz(r.account_age_raw)}.items() if v is not None},
         "recipient": {"email": f"recipient@{r.r_email}"} if nz(r.r_email) else {},
         "device": dev,
     }

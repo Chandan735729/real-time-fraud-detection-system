@@ -14,7 +14,7 @@ let worst = { d: 0, uid: "", t: 0 };
 for (const e of fx.events) {
   const prof = profiles.get(e.uid) ?? null;
   const x = computeFeatures(
-    { t: e.t, amt: e.amt, hour: Math.floor(e.t / 3600) % 24, dow: Math.floor(e.t / 86400) % 7, cardNetwork: e.card_network, cardType: e.card_type, pEmail: e.p_email, rEmail: e.r_email, deviceType: e.device_type, os: e.os, browser: e.browser, screen: e.screen, model: e.model },
+    { t: e.t, amt: e.amt, hour: Math.floor(e.t / 3600) % 24, dow: Math.floor(e.t / 86400) % 7, cardNetwork: e.card_network, cardType: e.card_type, pEmail: e.p_email, rEmail: e.r_email, deviceType: e.device_type, os: e.os, browser: e.browser, screen: e.screen, model: e.model, accountAgeDays: e.account_age_days },
     prof,
     model.meta,
   );

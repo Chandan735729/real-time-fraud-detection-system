@@ -75,6 +75,14 @@ export function normalizeApiInput(body: unknown, source: Source = "api"): NormRe
   }
   const tz = num(body.tz_offset_minutes) ?? 0;
   const email = str(customer.email, 120)?.toLowerCase();
+  // account age: explicit days, or derived from the customer's sign-up time
+  let accountAgeDays: number | undefined;
+  const ageIn = num(customer.account_age_days);
+  if (ageIn !== undefined && ageIn >= 0) accountAgeDays = Math.floor(ageIn);
+  else if (customer.created_at !== undefined) {
+    const c = typeof customer.created_at === "number" ? (customer.created_at > 1e12 ? customer.created_at / 1000 : customer.created_at) : Date.parse(String(customer.created_at)) / 1000;
+    if (Number.isFinite(c) && c <= ts) accountAgeDays = Math.floor((ts - c) / 86400);
+  }
   const rEmail = str(recipient.email, 120)?.toLowerCase();
   const ua = parseUserAgent(str(device.user_agent, 512));
   const devType = str(device.type, 12)?.toLowerCase() ?? ua.type;
@@ -91,6 +99,7 @@ export function normalizeApiInput(body: unknown, source: Source = "api"): NormRe
     cardType: str(card.type, 12)?.toLowerCase(),
     cardCountry: cc(card.country),
     customerId: str(customer.id, 80),
+    accountAgeDays,
     email,
     recipientEmail: rEmail,
     merchantId: str(merchant.id, 80),

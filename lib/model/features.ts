@@ -27,6 +27,8 @@ export interface FeatureInput {
   browser?: string | null;
   screen?: string | null;
   model?: string | null;
+  /** whole days since the customer account / card relationship started */
+  accountAgeDays?: number | null;
 }
 
 const NETWORK: Record<string, number> = { visa: 0, mastercard: 1, "american express": 2, discover: 3 };
@@ -179,6 +181,7 @@ export function computeFeatures(inp: FeatureInput, prof: CardProfile | null, met
     set("screen_h", parseFloat(wh[2]));
   }
   set("device_brand", family(inp.model, BRAND_RULES));
+  if (inp.accountAgeDays != null && Number.isFinite(inp.accountAgeDays)) set("account_age_days", inp.accountAgeDays);
 
   if (meta.impute !== null) for (let i = 0; i < out.length; i++) if (Number.isNaN(out[i])) out[i] = meta.impute;
   return out;

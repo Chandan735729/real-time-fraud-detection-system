@@ -36,6 +36,7 @@ DISPOSABLE = {"anonymous.com", "mailinator.com", "guerrillamail.com", "10minutem
 # domain weight for genuine throw-away providers (mailinator, guerrillamail, ...).
 CURRENT = {"velocity_burst": 0.45, "card_testing": 0.6, "amount_spike": 0.3, "new_card_high_value": 0.22, "risky_email": 0.2}
 FIT = ["velocity_burst", "card_testing", "amount_spike", "new_card_high_value"]
+DECLINE_PRECISION = 0.75
 GRID = [0.0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.45, 0.6, 0.8]
 
 
@@ -88,7 +89,9 @@ def thresholds(y: np.ndarray, s: np.ndarray) -> tuple[float, float]:
         ok = np.where(prec[:-1] >= pmin)[0]
         return float(thr[ok[0]]) if len(ok) else t_f1
 
-    t_decline = max(at(0.60), t_f1)
+    # Auto-decline only when confident (>= 75% of declined payments are fraud on validation): a wrongly
+    # declined customer is lost revenue and trust; borderline cases go to REVIEW (step-up / analyst) instead.
+    t_decline = max(at(DECLINE_PRECISION), t_f1)
     return min(at(0.20), t_decline * 0.6), t_decline
 
 
