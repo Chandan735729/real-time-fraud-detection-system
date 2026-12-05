@@ -34,8 +34,18 @@ async function parity() {
   let maxShap = 0;
   let maxCal = 0;
   let featBad = 0;
+  // label arrival, exactly as training assumes: an earlier payment's fraud label is known 30 days later
+  const pending = new Map<string, { t: number; label: number }[]>();
   for (const e of fx.events) {
-    const prof = profiles.get(e.uid) ?? null;
+    let prof = profiles.get(e.uid) ?? null;
+    const queue = pending.get(e.uid) ?? [];
+    if (prof) {
+      const arrived = queue.filter((q) => q.t + 30 * 86400 <= e.t);
+      if (arrived.length) {
+        prof = { ...prof, fraudLabels: (prof.fraudLabels ?? 0) + arrived.filter((q) => q.label === 1).length };
+        pending.set(e.uid, queue.filter((q) => q.t + 30 * 86400 > e.t));
+      }
+    }
     const x = computeFeatures(
       {
         t: e.t,
@@ -70,6 +80,7 @@ async function parity() {
     let sum = 0;
     for (const v of sh) sum += v;
     check("shap additivity", Math.abs(sum - pr.margin) < 1e-4, `${sum} vs ${pr.margin}`);
+    pending.set(e.uid, [...(pending.get(e.uid) ?? []), { t: e.t, label: e.label }]);
     profiles.set(
       e.uid,
       updateProfile(prof, e.t, e.amt, { email: e.p_email, recipientEmail: e.r_email, deviceType: e.device_type, hour: Math.floor(e.t / 3600) % 24 }),
@@ -140,6 +151,24 @@ async function engine() {
   if (d.ok) {
     const r = await scoreTransaction(d.txn, store);
     check("blocklisted card declined", r.result.decision === "DECLINE" && r.result.listMatch?.list === "block");
+  }
+
+  // feedback loop: a confirmed fraud raises the card's prior_fraud_labels for its NEXT payments
+  {
+    const f1 = mk({ transaction_id: "fb_1", card: { id: "card_fb", network: "visa", type: "credit" } });
+    if (f1.ok) {
+      await scoreTransaction(f1.txn, store);
+      const { resolveCase } = await import("../lib/engine/cases");
+      await resolveCase(store, "fb_1", "confirm_fraud", "test");
+      check("confirmed fraud recorded on card profile", (await store.getProfile("card_fb"))?.fraudLabels === 1);
+      const f2 = mk({ transaction_id: "fb_2", card: { id: "card_fb", network: "visa", type: "credit" }, timestamp: new Date((now + 60) * 1000).toISOString() });
+      if (f2.ok) {
+        const r2 = await scoreTransaction(f2.txn, store);
+        check("next payment sees prior_fraud_labels = 1", r2.result.features.prior_fraud_labels === 1, JSON.stringify(r2.result.features.prior_fraud_labels));
+      }
+      await resolveCase(store, "fb_1", "mark_legit", "test");
+      check("reversing the label decrements it", (await store.getProfile("card_fb"))?.fraudLabels === 0);
+    }
   }
 
   // idempotency

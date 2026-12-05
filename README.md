@@ -6,8 +6,8 @@
 
 [![Live demo](https://img.shields.io/badge/live%20demo-open-34d399?style=for-the-badge&logo=vercel&logoColor=white)](https://real-time-fraud-detection-sys-sainichandan930941-7547s-projects.vercel.app)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org)
-[![XGBoost](https://img.shields.io/badge/XGBoost-1039%20trees%20·%2044%20features-ef7b00)](https://xgboost.ai)
-[![Tests](https://img.shields.io/badge/tests-642%20passing-34d399)](#1-quick-start-2-minutes)
+[![XGBoost](https://img.shields.io/badge/XGBoost-1038%20trees%20·%2046%20features-ef7b00)](https://xgboost.ai)
+[![Tests](https://img.shields.io/badge/tests-841%20passing-34d399)](#1-quick-start-2-minutes)
 [![Free tier](https://img.shields.io/badge/cost-%240%20(Vercel%20%2B%20Upstash%20free)-7c8cff)](#5-deploy-to-vercel-free)
 
 **[▶ Live demo](https://real-time-fraud-detection-sys-sainichandan930941-7547s-projects.vercel.app)** ·
@@ -40,7 +40,7 @@
 * **A product, not a model.** The XGBoost model is one component of a decision engine with rules, lists, case management, policy versioning, idempotent API, signed webhooks and persistence.
 * **Explainable.** Every decision carries reason codes and an exact TreeSHAP breakdown an analyst can read.
 * **Honest evaluation.** Time-ordered split, calibrated probabilities, SMOTE benchmarked and reported even though it lost, simulator numbers clearly labelled as simulated.
-* **Verified train/serve parity.** The model trained in Python runs in TypeScript; 642 automated checks prove the features, scores and SHAP values match.
+* **Verified train/serve parity.** The model trained in Python runs in TypeScript; 841 automated checks prove the features, scores and SHAP values match.
 * **Costs nothing.** Vercel Hobby + Upstash Redis free tier, with a built-in daily budget so a public demo cannot burn the free quota.
 
 | Original abstract | What it became |
@@ -57,7 +57,7 @@
 ```powershell
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 642 checks: Python<->TypeScript model parity + engine + adapters
+npm test             # 841 checks: Python<->TypeScript model parity + engine + adapters
 ```
 
 No database, no API keys, no Docker needed. Open the app → **Start live stream**.
@@ -83,9 +83,9 @@ No database, no API keys, no Docker needed. Open the app → **Start live stream
                  ▼
    validate + normalise (26 currencies → USD)
                  ▼
-   card profile (velocity, history) + device context  ──►  44 features
+   card profile (velocity, history, confirmed fraud) + device context  ──►  46 features
                  ▼
-   XGBoost (1,039 trees, TS runtime, 0.1 ms)  → calibrated P(fraud) + exact TreeSHAP (~27 ms)
+   XGBoost (1,038 trees, TS runtime, 0.1 ms)  → calibrated P(fraud) + exact TreeSHAP (~27 ms)
    rules: velocity · card-testing · impossible travel · amount spike · new-card/high-value ·
           geo≠billing · risky merchant · new device at night · disposable email · watch-list country
    lists: blocklist (hard decline) / allowlist
@@ -95,7 +95,7 @@ No database, no API keys, no Docker needed. Open the app → **Start live stream
    APPROVE / REVIEW / DECLINE  + reasons[] + explanation[]   (stored; REVIEW opens a case)
 ```
 
-* **Model in TypeScript.** `ml/train.py` exports trees + covers + calibration to `model/fraud_model.json`. `lib/model/gbdt.ts` evaluates them with XGBoost's own float32 split semantics and implements path-dependent TreeSHAP. `npm test` replays 32 real card histories (617 transactions) and asserts all 44 TS features equal the Python features exactly, margins match to ~1e-5 and SHAP values to ~2e-6. Split thresholds are exported as exact float32 values, and the one feature built from a running sum (`hour_dev`) is rounded identically on both sides so float noise can never flip a split.
+* **Model in TypeScript.** `ml/train.py` exports trees + covers + calibration to `model/fraud_model.json`. `lib/model/gbdt.ts` evaluates them with XGBoost's own float32 split semantics and implements path-dependent TreeSHAP. `npm test` replays 40 real card histories (813 transactions, with fraud labels arriving 30 days late exactly as in training) and asserts all 46 TS features equal the Python features exactly, margins match to ~1e-5 and SHAP values to ~2e-6. Split thresholds are exported as exact float32 values, and the one feature built from a running sum (`hour_dev`) is rounded identically on both sides so float noise can never flip a split.
 * **State.** Per-card profile + decisions behind a tiny `Store` interface: in-memory by default; **Upstash Redis free tier** (plain `fetch`, no SDK) for durability across serverless instances.
 * **Security.** API keys (constant-time compare), per-key rate limit, Razorpay/Stripe HMAC verification (Stripe 5-min replay window), idempotency keys, input sanitisation + size limits, same-origin guard on console mutations, no raw PAN accepted.
 
@@ -103,38 +103,39 @@ No database, no API keys, no Docker needed. Open the app → **Start live stream
 
 Data: IEEE-CIS Fraud Detection, 590,540 transactions, 3.50 % fraud. **Strict time split**: train 70 % → validation 15 % → test 15 % (later in time). Isotonic calibration and thresholds are fit on validation only; test is touched once.
 
-| Strategy (same 44 features) | Valid PR-AUC | Test PR-AUC | Test ROC-AUC |
+| Strategy (same 46 features) | Valid PR-AUC | Test PR-AUC | Test ROC-AUC |
 |---|---|---|---|
-| **Tuned XGBoost + recency weights (deployed)** | **0.257** | **0.201** | **0.804** |
-| Class weighting | 0.237 | 0.199 | 0.805 |
-| Baseline XGBoost | 0.233 | 0.133 | 0.797 |
-| SMOTE-NC (train only) | 0.177 | 0.129 | 0.779 |
+| **Tuned XGBoost + recency weights (deployed)** | **0.283** | **0.231** | **0.828** |
+| Class weighting | 0.269 | 0.227 | 0.822 |
+| Baseline XGBoost | 0.268 | 0.186 | 0.823 |
+| SMOTE-NC (train only) | 0.208 | 0.162 | 0.807 |
 
-**Retraining (v2) vs the previous deployed model**, both scored on the same untouched test period:
+**Model history**, every version scored on the same untouched test period:
 
-| | v1 (24 features) | **v2 (44 features, tuned)** |
-|---|---|---|
-| ROC-AUC | 0.791 | **0.804** |
-| PR-AUC | 0.129 | **0.201** (+56 %) |
-| Lift over 3.5 % base rate | 3.7× | **5.8×** |
-| Fraud flagged (review + decline) | 37.5 % | **45.2 %** |
-| Genuine payments declined | 0.42 % | **0.12 %** |
-| Genuine payments sent to review | 7.1 % | 9.0 % |
+| | v1 (24 features) | v2 (44, tuned) | **v3 (46, + feedback)** |
+|---|---|---|---|
+| ROC-AUC | 0.791 | 0.804 | **0.828** |
+| PR-AUC | 0.129 | 0.201 | **0.231** (+79 % vs v1) |
+| Lift over 3.5 % base rate | 3.7× | 5.8× | **6.6×** |
+| Fraud flagged (review + decline) | 37.5 % | 45.2 % | **51.8 %** |
+| Genuine payments declined | 0.42 % | 0.12 % | 0.16 % |
+| Genuine payments sent to review | 7.1 % | 9.0 % | 9.8 % |
 
-How v2 was built (all on the laptop's RTX 3050 with GPU XGBoost, ~2 min per full training run):
+How v2 and v3 were built (all on the laptop's RTX 3050 with GPU XGBoost, ~2 min per full training run):
 
 1. **13 new behaviour features**, all computable online from the card profile: activity in the last 10 min / 30 days, same-amount repeats, amount change vs previous purchase, gap irregularity, time-of-day vs the card's usual hours, new e-mail / recipient / device type for this card.
 2. **7 device-context features** a checkout gets from the user agent: OS, browser family & version, mobile browser, screen size, device brand. The API accepts `device.user_agent` and derives them.
 3. **60-trial hyper-parameter search** on two earlier rolling time windows (55→70 % and 70→85 % of the timeline); the final test window (85→100 %) was never used for any choice.
 4. **Recency weighting** (half-life 120 days) to cope with fraud-pattern drift.
 5. **Isotonic calibration** with a 0.1 % raw-score blend so calibration never creates ties (ranking preserved).
-6. Rejected on purpose: raw IEEE `card1`/`addr1` ids (+0.03 PR-AUC in experiments, but meaningless for any real merchant), and a 5-model ensemble (+0.004 PR-AUC for 5× the size and latency).
+6. **v3: feedback features.** `prior_fraud_labels` = confirmed-fraud outcomes already known for this card's earlier payments; `prior_labels_known` = how many earlier payments are settled. Offline a label is assumed known **30 days** after the payment (a conservative chargeback delay; with 60 days the gain halves, PR-AUC 0.280 vs 0.289 on validation). Live, the same feature is fed by analyst *Confirm fraud* clicks and `POST /api/v1/transactions/:id/feedback` — the feedback loop now improves decisions immediately, not only at the next retrain.
+7. Rejected on purpose: raw IEEE `card1`/`addr1` ids (+0.03 PR-AUC in experiments, but meaningless for any real merchant), a 5-model ensemble (+0.004 PR-AUC for 5× the size and latency), an amount-percentile feature and cross-card e-mail-domain velocity (both tested, no gain on validation).
 
 **Read this honestly:**
 
 * **SMOTE did not help.** On a time-ordered split, SMOTE-NC was again the *worst* arm. The project keeps SMOTE as a first-class experiment (`python ml/train.py --strategy smote`) and reports the result rather than assuming it wins.
-* **Most of the gain is features + class weighting.** On the untouched test period, plain class weighting (0.199) is almost as good as the tuned model (0.201); tuning won clearly on validation (0.257 vs 0.237), which is how it was selected. The honest summary: better features did most of the work.
-* **Why lower than the old 0.908 ROC-AUC?** The original model used all 229 anonymised Vesta features (`V*`, `C*`, `D*`, `M*`) which **no merchant can produce**, and a random split. A model that can be served from a real payment API may only use fields the API can receive (amount, time, card network/type, e-mail domains, device, per-card velocity/history). 0.80 on a time-ordered split with portable features is the honest deployable number.
+* **Most of the gain is features + class weighting.** On the untouched test period, plain class weighting (0.227) is close to the tuned model (0.231); tuning won clearly on validation (0.283 vs 0.269), which is how it was selected. The honest summary: better features did most of the work.
+* **Why lower than the old 0.908 ROC-AUC?** The original model used all 229 anonymised Vesta features (`V*`, `C*`, `D*`, `M*`) which **no merchant can produce**, and a random split. A model that can be served from a real payment API may only use fields the API can receive (amount, time, card network/type, e-mail domains, device, per-card velocity/history). 0.83 on a time-ordered split with portable features is the honest deployable number.
 * **The hybrid engine is stronger than the model alone** because rules encode what a static dataset can't (e.g. "same card in two cities 12 minutes apart"). The Overview page's recall/precision come from the **built-in simulator**, which injects textbook attacks — it demonstrates the pipeline end-to-end, it is **not** a detection-rate benchmark.
 * To reach production accuracy, **retrain on the organisation's own labelled data** (the console exports analyst/chargeback labels as CSV).
 

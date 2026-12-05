@@ -11,7 +11,7 @@ python ml/train.py --depth 4 --min-child-weight 20 --colsample 0.7 --lr 0.05
 ## What it does
 
 1. **Load** `train_transaction.csv` + `train_identity.csv` (IEEE-CIS) keeping only *portable* columns.
-2. **Features** (`features.py`, 44 columns): amount (+log, cents), local hour / weekday, card network & type, target-encoded purchaser / recipient e-mail-domain risk (out-of-fold on train), e-mail match, device type, and **causal per-card behaviour**: transactions in the last 1 h / 24 h / 7 d, spend in 24 h, seconds since previous, card age, running mean / std / max of amount and ratios, distinct e-mail domains seen; v2 adds 10-min / 30-day activity, same-amount repeats, amount change and gap irregularity, time-of-day vs the card's usual hours, new e-mail / recipient / device type for the card, and device context from the user agent (OS, browser + version, mobile, screen, device brand). "Causal" = a row only sees rows strictly before it.
+2. **Features** (`features.py`, 46 columns): amount (+log, cents), local hour / weekday, card network & type, target-encoded purchaser / recipient e-mail-domain risk (out-of-fold on train), e-mail match, device type, and **causal per-card behaviour**: transactions in the last 1 h / 24 h / 7 d, spend in 24 h, seconds since previous, card age, running mean / std / max of amount and ratios, distinct e-mail domains seen; v2 adds 10-min / 30-day activity, same-amount repeats, amount change and gap irregularity, time-of-day vs the card's usual hours, new e-mail / recipient / device type for the card, and device context from the user agent (OS, browser + version, mobile, screen, device brand); v3 adds feedback: confirmed fraud on the card's earlier payments, known after a 30-day label delay (`LABEL_DELAY_DAYS`). "Causal" = a row only sees rows strictly before it, and labels only once they would really be known.
 3. **Split by time** 70 / 15 / 15. Never shuffled.
 4. **Imbalance study** on the same learner: no resampling · class weight · SMOTE-NC (train rows only).
 5. **Select** by validation PR-AUC among arms that handle missing values natively; **isotonic-calibrate** on validation; derive review / decline thresholds (precision targets) on validation.
@@ -21,7 +21,7 @@ python ml/train.py --depth 4 --min-child-weight 20 --colsample 0.7 --lr 0.05
 
 `features.py` (offline, vectorised) and `lib/model/features.ts` (online, per transaction) must stay numerically identical. `npm test` enforces it:
 
-* all 44 features equal for 617 transactions of 32 real cards (12 with device context) replayed event by event,
+* all 46 features equal for 813 transactions of 40 real cards (12 with device context, 8 with fraud history; labels replayed with the same 30-day arrival delay) event by event,
 * raw margin matches `xgboost.predict(output_margin=True)` (≈ 1e-5 observed — xgboost sums leaves in float32; checked ≤ 1e-4),
 * TreeSHAP matches `xgboost.predict(pred_contribs=True)` (≈ 2e-6 observed; checked ≤ 5e-3),
 * SHAP values sum to the margin.

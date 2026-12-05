@@ -157,6 +157,10 @@ export function computeFeatures(inp: FeatureInput, prof: CardProfile | null, met
     set("new_device_type", dv !== null && !(prof.dtypes ?? []).includes(dv) ? 1 : 0);
   }
   set("n_dist_email_prior", prof ? prof.emails.length : 0);
+  // v3 feedback: confirmed fraud on this card's earlier payments; payments older than the chargeback
+  // window count as settled (== ml/features.py, LABEL_DELAY_DAYS = 30)
+  set("prior_fraud_labels", prof?.fraudLabels ?? 0);
+  set("prior_labels_known", n - n30);
   set("n_dist_remail_prior", prof ? (prof.remails ?? []).length : 0);
   set("n_dist_dtype_prior", prof ? (prof.dtypes ?? []).length : 0);
 

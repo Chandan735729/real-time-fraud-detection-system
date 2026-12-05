@@ -66,7 +66,16 @@ FEATURES = [
     "screen_w",
     "screen_h",
     "device_brand",
+    # --- feedback (v3): outcomes of this card's EARLIER payments that are already known ---
+    "prior_fraud_labels",
+    "prior_labels_known",
 ]
+
+# Offline we only know the final label of every row, not when it arrived. We assume a fraud / chargeback
+# label becomes known LABEL_DELAY_DAYS after the payment (conservative: issuer alerts and analyst reviews
+# are usually faster). Online the same features come from real feedback (analyst "Confirm fraud",
+# POST /api/v1/transactions/:id/feedback) and from payments older than the delay counting as settled.
+LABEL_DELAY_DAYS = 30
 
 MONTH = 30 * DAY
 # first matching rule wins; anything else that is present -> len(rules); missing -> NaN
@@ -239,6 +248,14 @@ def build_features(df: pd.DataFrame, email_maps: dict, email_prior: float, oof_t
         out[flag] = np.where(n_prior > 0, nf, np.nan)
         if dist:
             out[dist] = pd.Series(nf).groupby(uid_code, sort=False).cumsum().to_numpy() - nf
+
+    # ---- v3 feedback: labels of earlier payments on this card that are known by now ----
+    group_start = pos - n_prior.astype("int64")
+    left_d = np.searchsorted(key, uid_code * big + (t - LABEL_DELAY_DAYS * DAY), side="right")
+    y = df["isFraud"].to_numpy(dtype="float64") if "isFraud" in df.columns else np.zeros(n)
+    cy_excl = np.concatenate([[0.0], np.cumsum(y)])
+    out["prior_fraud_labels"] = cy_excl[left_d] - cy_excl[group_start]
+    out["prior_labels_known"] = (left_d - group_start).astype("float64")
 
     # ---- v2 device context ----
     out["os_family"] = family(df["os_raw"], OS_RULES)

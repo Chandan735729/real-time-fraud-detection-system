@@ -60,6 +60,8 @@ export interface CardProfile {
   prevTs?: number;
   hsSum?: number;
   hcSum?: number;
+  /** v3: confirmed-fraud labels received for this card's earlier payments (analyst / chargeback feedback) */
+  fraudLabels?: number;
   lastGeo?: { lat: number; lon: number; ts: number; country?: string; city?: string };
 }
 

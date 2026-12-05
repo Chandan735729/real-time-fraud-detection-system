@@ -8,6 +8,7 @@ export async function resolveCase(store: Store, id: string, action: Resolution, 
   const rec = await store.getRecord(id);
   if (!rec) return null;
   const at = Date.now();
+  const wasFraud = rec.label?.value === "fraud";
   if (note) rec.notes = [...(rec.notes ?? []), { by, at, text: note.slice(0, 500) }];
   if (action === "confirm_fraud") {
     rec.label = { value: "fraud", by, at, note };
@@ -23,5 +24,16 @@ export async function resolveCase(store: Store, id: string, action: Resolution, 
     }
   }
   await store.saveRecord(rec);
+
+  // Feed the outcome back into the card's profile: later payments on this card see it as the
+  // `prior_fraud_labels` model feature (the same signal the model was trained with).
+  const isFraud = rec.label?.value === "fraud";
+  if (isFraud !== wasFraud) {
+    const prof = await store.getProfile(rec.txn.cardId);
+    if (prof) {
+      prof.fraudLabels = Math.max(0, (prof.fraudLabels ?? 0) + (isFraud ? 1 : -1));
+      await store.putProfile(rec.txn.cardId, prof);
+    }
+  }
   return rec;
 }

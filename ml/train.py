@@ -360,6 +360,11 @@ def main():
     with_dev = df.loc[df["browser_raw"].notna() | df["os_raw"].notna(), "uid"].unique()
     elig_dev = np.intersect1d(elig, with_dev)
     pick |= set(rng.choice(elig_dev, size=min(12, len(elig_dev)), replace=False).tolist())
+    # ...and the feedback features: cards with confirmed fraud spread over more than the label delay
+    fr = df[df["isFraud"] == 1].groupby("uid")["t"].agg(["min", "max", "size"])
+    with_fraud = fr[(fr["max"] - fr["min"]) > 31 * 86400].index.to_numpy()
+    elig_fr = np.intersect1d(cnt[(cnt >= 8) & (cnt <= 60)].index.to_numpy(), with_fraud)
+    pick |= set(rng.choice(elig_fr, size=min(8, len(elig_fr)), replace=False).tolist())
     sub = df[df["uid"].isin(pick)].sort_values(["uid", "t", "TransactionID"]).reset_index(drop=True)
     sub_feats = build_features(sub, email_maps, prior)  # final (non-OOF) encodings == what runtime uses
     raw_cols = sub[["card_network", "card_type", "device_type", "os_raw", "browser_raw", "screen_raw", "model_raw"]].copy()
@@ -376,7 +381,7 @@ def main():
         def nz(v):
             return None if (isinstance(v, float) and np.isnan(v)) else v
         events.append({
-            "uid": r["uid"], "t": float(r["t"]), "amt": float(r["amt"]),
+            "uid": r["uid"], "t": float(r["t"]), "amt": float(r["amt"]), "label": int(r["isFraud"]),
             "card_network": nz(raw_cols["card_network"].iloc[i]), "card_type": nz(raw_cols["card_type"].iloc[i]),
             "p_email": nz(r["p_email"]), "r_email": nz(r["r_email"]), "device_type": nz(raw_cols["device_type"].iloc[i]),
             "os": nz(raw_cols["os_raw"].iloc[i]), "browser": nz(raw_cols["browser_raw"].iloc[i]),
