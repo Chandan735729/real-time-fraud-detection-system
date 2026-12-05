@@ -1,0 +1,40 @@
+{
+ "fitted_on": "validation window (70-85% of the timeline)",
+ "rule_weights": {
+  "velocity_burst": 0.02,
+  "card_testing": 0.0,
+  "amount_spike": 0.02,
+  "new_card_high_value": 0.02
+ },
+ "not_testable_on_ieee": [
+  "impossible_travel",
+  "country_mismatch",
+  "high_risk_merchant",
+  "new_device_night",
+  "high_risk_country",
+  "risky_email (genuine throw-away domains)"
+ ],
+ "thresholds": {
+  "review": 0.0737,
+  "decline": 0.4404
+ },
+ "disposable_email_excluded": [
+  "anonymous.com"
+ ],
+ "test_before": {
+  "pr_auc": 0.12140180476435203,
+  "roc_auc": 0.7908307555769476,
+  "fraud_flagged": 0.5397340253000324,
+  "fraud_declined": 0.07460265974699967,
+  "genuine_review": 0.14484549346183537,
+  "genuine_declined": 0.02504152143909799
+ },
+ "test_after": {
+  "pr_auc": 0.2267162310699435,
+  "roc_auc": 0.8262350982111507,
+  "fraud_flagged": 0.5085955238404152,
+  "fraud_declined": 0.053843658773921506,
+  "genuine_review": 0.1010549954384898,
+  "genuine_declined": 0.0012748836230087254
+ }
+}

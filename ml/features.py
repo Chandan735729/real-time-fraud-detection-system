@@ -23,8 +23,9 @@ FEATURES = [
     "amt",
     "log_amt",
     "amt_frac",
-    "hour",
-    "dow",
+    # "hour" / "dow" are still computed (hour_dev needs the hour) but are NOT model inputs since v3.1:
+    # the dataset clock's time zone is unknown, so absolute clock time would not transfer to live traffic
+    # (measured cost of dropping them: -0.002 validation PR-AUC).
     "card_network",
     "card_type",
     "p_email_risk",
@@ -268,4 +269,4 @@ def build_features(df: pd.DataFrame, email_maps: dict, email_prior: float, oof_t
     out["screen_h"] = wh[1].to_numpy()
     out["device_brand"] = family(df["model_raw"], BRAND_RULES)
 
-    return out[FEATURES]
+    return out[FEATURES]  # hour/dow computed above are intentionally not returned

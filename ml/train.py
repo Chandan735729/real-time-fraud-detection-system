@@ -265,6 +265,13 @@ def main():
         return (1 - CAL_BLEND) * np.interp(p, cx, cy) + CAL_BLEND * np.asarray(p)
 
     cal_va, cal_te = calibrate(raw_va), calibrate(raw_te)
+    # hold-out predictions for ml/calibrate_engine.py (rule weights + engine thresholds are fitted on VALID)
+    hold = pd.concat([
+        pd.DataFrame({"TransactionID": df["TransactionID"].to_numpy()[va_df["_ord"].to_numpy()], "split": "valid", "p": cal_va}),
+        pd.DataFrame({"TransactionID": df["TransactionID"].to_numpy()[te_df["_ord"].to_numpy()], "split": "test", "p": cal_te}),
+    ])
+    (ROOT / "ml" / "_logs").mkdir(parents=True, exist_ok=True)
+    hold.to_pickle(ROOT / "ml" / "_logs" / "holdout_predictions.pkl")
 
     # threshold derivation on validation (calibrated)
     prec, rec, thr = precision_recall_curve(yva, cal_va)

@@ -88,7 +88,7 @@ d = r.json()   # d["decision"] in APPROVE | REVIEW | DECLINE`;
         <p>One HTTPS call before capture, or point your gateway's webhook at us. Works with Razorpay, Stripe, or your own switch - the contract is a single JSON document in, a decision + reasons out.</p>
         <div className="row-flex" style={{ marginTop: 12 }}>
           <span className="pill">Base URL <code>{base}</code></span>
-          {meta?.demoMode.apiKey ? <span className="pill sim">Demo API key active - set FRAUDSHIELD_API_KEYS in production</span> : <span className="pill live">Custom API keys configured</span>}
+          {!meta ? <span className="pill">Loading settings…</span> : meta.demoMode.apiKey ? <span className="pill sim">Demo API key active - set FRAUDSHIELD_API_KEYS in production</span> : <span className="pill live">Custom API keys configured</span>}
         </div>
       </div>
 

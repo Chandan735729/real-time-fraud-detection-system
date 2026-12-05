@@ -127,6 +127,8 @@ export interface RuleConfig {
   enabled: boolean;
   weight: number;
   params: Record<string, number>;
+  /** weight fitted on real labelled data (ml/calibrate_engine.py) rather than hand-set */
+  calibrated?: boolean;
 }
 
 export interface Policy {

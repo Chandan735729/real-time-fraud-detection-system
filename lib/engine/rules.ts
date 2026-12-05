@@ -3,13 +3,26 @@
 
 import type { CardProfile, NormTxn, Policy, RuleConfig, RuleHit } from "@/lib/types";
 import { getModel } from "@/lib/model/gbdt";
+import calibration from "@/model/engine_calibration.json";
+
+/** Rule weights and engine thresholds fitted on real labelled data by ml/calibrate_engine.py. */
+const CAL = calibration as unknown as {
+  rule_weights: Record<string, number>;
+  thresholds: { review: number; decline: number };
+  disposable_email_excluded: string[];
+};
 
 export const DISPOSABLE_EMAIL_DOMAINS = new Set([
-  "anonymous.com", "mailinator.com", "guerrillamail.com", "10minutemail.com", "tempmail.com", "yopmail.com",
+  "mailinator.com", "guerrillamail.com", "10minutemail.com", "tempmail.com", "yopmail.com",
   "trashmail.com", "sharklasers.com", "throwawaymail.com", "dispostable.com", "getnada.com", "maildrop.cc",
 ]);
 
 export function defaultRules(): RuleConfig[] {
+  // data-driven weights override the hand-set ones wherever real data could test the rule
+  return handSetRules().map((r) => (r.id in CAL.rule_weights ? { ...r, weight: CAL.rule_weights[r.id], calibrated: true } : r));
+}
+
+function handSetRules(): RuleConfig[] {
   return [
     {
       id: "velocity_burst",
@@ -100,8 +113,8 @@ export function defaultPolicy(): Policy {
     version: 1,
     updatedAt: Date.now(),
     thresholds: {
-      review: round(m.thresholds.review, 3),
-      decline: round(Math.min(m.thresholds.decline, 0.55), 3),
+      review: round(CAL.thresholds?.review ?? m.thresholds.review, 3),
+      decline: round(Math.min(CAL.thresholds?.decline ?? m.thresholds.decline, 0.55), 3),
     },
     rules: defaultRules(),
     highRiskCountries: ["NG", "RO", "RU", "ID", "VN"],
@@ -145,7 +158,8 @@ export function evaluateRules(ctx: RuleContext): RuleHit[] {
   const hits: RuleHit[] = [];
   const get = (id: string) => policy.rules.find((r) => r.id === id);
   const fire = (r: RuleConfig | undefined, message: string) => {
-    if (r && r.enabled) hits.push({ id: r.id, name: r.name, weight: r.weight, message });
+    // a rule with weight 0 has no effect, so it does not fire (no misleading "+0%" reasons)
+    if (r && r.enabled && r.weight > 0) hits.push({ id: r.id, name: r.name, weight: r.weight, message });
   };
   const n1 = f.n_1h ?? 0;
 
