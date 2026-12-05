@@ -53,7 +53,7 @@ export function fromRazorpay(evt: unknown): NormResult {
       },
       customer: { id: p.contact, email: p.email },
       merchant: { category: notes.category, country: "IN" },
-      device: { id: notes.device_id, type: notes.device_type, ip: notes.ip },
+      device: { id: notes.device_id, type: notes.device_type, ip: notes.ip, user_agent: notes.user_agent, os: notes.os, browser: notes.browser, screen: notes.screen, model: notes.device_model },
       billing: { country: p.card?.international ? undefined : "IN" },
       tz_offset_minutes: 330,
     },

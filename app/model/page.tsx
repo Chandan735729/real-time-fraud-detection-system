@@ -19,7 +19,7 @@ type Metrics = {
 };
 type ModelResp = { metrics: Metrics; model: { version: string; strategy: string; trees: number; features: string[]; thresholds: { review: number; decline: number } } };
 
-const STRAT: Record<string, string> = { none: "Baseline (no resampling)", weight: "Class weighting (scale_pos_weight)", smote: "SMOTE-NC oversampling (train only)" };
+const STRAT: Record<string, string> = { none: "Baseline (no resampling)", weight: "Class weighting (scale_pos_weight)", smote: "SMOTE-NC oversampling (train only)", tuned: "Tuned XGBoost (GPU search + recency weights)" };
 
 export default function ModelPage() {
   const [d, setD] = useState<ModelResp | null>(null);

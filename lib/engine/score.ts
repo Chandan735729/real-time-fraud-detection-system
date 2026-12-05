@@ -48,6 +48,10 @@ export async function scoreTransaction(txn: NormTxn, store: Store, opts: ScoreOp
       pEmail: emailDomain(txn.email),
       rEmail: emailDomain(txn.recipientEmail),
       deviceType: txn.deviceType,
+      os: txn.deviceOs,
+      browser: txn.deviceBrowser,
+      screen: txn.deviceScreen,
+      model: txn.deviceModel,
     },
     profile,
     model.meta,
@@ -105,6 +109,9 @@ export async function scoreTransaction(txn: NormTxn, store: Store, opts: ScoreOp
   // persist: profile update (always) + record
   const next = updateProfile(profile, txn.ts, txn.amountUsd, {
     email: emailDomain(txn.email),
+    recipientEmail: emailDomain(txn.recipientEmail),
+    deviceType: txn.deviceType,
+    hour,
     device: txn.deviceId,
     country: txn.geo?.country,
     category: txn.merchantCategory,

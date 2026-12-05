@@ -52,11 +52,14 @@ def load(data_dir: Path, sample: int | None) -> pd.DataFrame:
     cols = ["TransactionID", "isFraud", "TransactionDT", "TransactionAmt", "card1", "card2", "card3",
             "card4", "card5", "card6", "addr1", "P_emaildomain", "R_emaildomain"]
     tx = pd.read_csv(data_dir / "train_transaction.csv", usecols=cols)
-    idn = pd.read_csv(data_dir / "train_identity.csv", usecols=["TransactionID", "DeviceType"])
+    idn = pd.read_csv(data_dir / "train_identity.csv",
+                      usecols=["TransactionID", "DeviceType", "id_30", "id_31", "id_33", "DeviceInfo"])
     df = tx.merge(idn, on="TransactionID", how="left")
     df = df.rename(columns={
         "TransactionDT": "t", "TransactionAmt": "amt", "card4": "card_network", "card6": "card_type",
         "P_emaildomain": "p_email", "R_emaildomain": "r_email", "DeviceType": "device_type",
+        # device context, as a checkout gets it from the user agent / device fingerprint
+        "id_30": "os_raw", "id_31": "browser_raw", "id_33": "screen_raw", "DeviceInfo": "model_raw",
     })
     for c in ("card_network", "card_type", "p_email", "r_email", "device_type"):
         df[c] = df[c].astype("object").where(df[c].notna(), np.nan)
@@ -92,18 +95,34 @@ def downsample(x, y, k=200):
     return [float(x[i]) for i in idx], [float(y[i]) for i in idx]
 
 
-def fit_arm(name, Xtr, ytr, Xva, yva, params):
-    log(f"training arm: {name} (train rows {len(Xtr):,}, fraud {ytr.mean():.2%})")
+DEVICE = "cpu"
+
+
+def fit_arm(name, Xtr, ytr, Xva, yva, params, weights=None, patience=40):
+    log(f"training arm: {name} (train rows {len(Xtr):,}, fraud {ytr.mean():.2%}, device {DEVICE})")
     m = XGBClassifier(objective="binary:logistic", eval_metric="aucpr", tree_method="hist", n_jobs=-1,
-                      random_state=SEED, early_stopping_rounds=40, **params)
-    m.fit(Xtr, ytr, eval_set=[(Xva, yva)], verbose=False)
+                      random_state=SEED, early_stopping_rounds=patience, device=DEVICE, **params)
+    m.fit(Xtr, ytr, sample_weight=weights, eval_set=[(Xva, yva)], verbose=False)
+    m.set_params(device="cpu")  # predict / export on CPU: identical trees, no host<->GPU copies
     return m
+
+
+# Best configuration from a 60-trial random search on two earlier, rolling time-ordered validation
+# windows (55->70% and 70->85% of the timeline), run on the GPU. The final test window (85->100%) was
+# never used for tuning. Recency weighting: a transaction 120 days older than the newest training
+# row counts half as much, which helps against fraud-pattern drift.
+TUNED = dict(n_estimators=2500, learning_rate=0.02, max_depth=8, min_child_weight=10.0, subsample=0.88,
+             colsample_bytree=0.54, colsample_bynode=0.92, reg_lambda=10.0, reg_alpha=0.1, gamma=2.0,
+             max_bin=512, scale_pos_weight=3.0)
+TUNED_HALF_LIFE_DAYS = 120
+CAL_BLEND = 0.001
 
 
 def tree_to_compact(tree: dict) -> dict:
     return {
         "f": tree["split_indices"],
-        "t": [round(float(x), 7) for x in tree["split_conditions"]],
+        # exact float32 thresholds: rounding can flip `x < t` when x sits exactly on a split value
+        "t": [float(np.float32(x)) for x in tree["split_conditions"]],
         "l": tree["left_children"],
         "r": tree["right_children"],
         "d": [int(x) for x in tree["default_left"]],
@@ -130,9 +149,22 @@ def main():
     ap.add_argument("--min-child-weight", type=float, default=5)
     ap.add_argument("--colsample", type=float, default=0.85)
     ap.add_argument("--lr", type=float, default=0.06)
-    ap.add_argument("--strategy", default="auto", choices=["auto", "none", "weight", "smote"],
+    ap.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
+    ap.add_argument("--strategy", default="auto", choices=["auto", "none", "weight", "smote", "tuned"],
                     help="force a strategy instead of picking the best on validation PR-AUC")
     args = ap.parse_args()
+
+    global DEVICE
+    if args.device == "auto":
+        try:
+            import xgboost as _x
+            _x.train({"device": "cuda", "tree_method": "hist"}, _x.DMatrix(np.random.rand(20, 2), label=[0, 1] * 10), 1)
+            DEVICE = "cuda"
+        except Exception:
+            DEVICE = "cpu"
+    else:
+        DEVICE = args.device
+    log(f"training device: {DEVICE}")
 
     df = load(Path(args.data), args.sample)
 
@@ -156,7 +188,8 @@ def main():
     for col, key in (("p_email", "p_email_risk"), ("r_email", "r_email_risk")):
         sub = d2[mtr]
         feats.loc[mtr, key] = oof_target_encode(sub.reset_index(drop=True), col, prior)
-    keep = d2[["_ord", "split", "isFraud"]]
+    d2["_t"] = d2["t"]
+    keep = d2[["_ord", "split", "isFraud", "_t"]]
     d2 = pd.concat([keep, feats], axis=1).sort_values("_ord").reset_index(drop=True)
 
     tr_df, va_df, te_df = (d2[d2.split == s] for s in ("train", "valid", "test"))
@@ -175,13 +208,19 @@ def main():
     arms["weight"] = fit_arm("class weight", Xtr, ytr, Xva, yva, {**base, "scale_pos_weight": min(spw, 10.0)})
     # --- arm 3: SMOTE-NC (training data only!)
     from imblearn.over_sampling import SMOTENC
-    cat_idx = [FEATURES.index(c) for c in ("card_network", "card_type", "device_type", "email_match")]
+    cat_idx = [FEATURES.index(c) for c in ("card_network", "card_type", "device_type", "email_match",
+                                           "os_family", "browser_family", "browser_mobile", "device_brand",
+                                           "new_p_email", "new_r_email", "new_device_type")]
     Xtr_f = Xtr.fillna(-1)
     log("SMOTE-NC resampling (train only)")
     sm = SMOTENC(categorical_features=cat_idx, sampling_strategy=0.5, k_neighbors=5, random_state=SEED)
     Xs, ys = sm.fit_resample(Xtr_f, ytr)
     Xs = pd.DataFrame(Xs, columns=FEATURES)
     arms["smote"] = fit_arm("SMOTE-NC", Xs, ys, Xva.fillna(-1), yva, base)
+    # --- arm 4: tuned (searched hyper-parameters + recency weighting)
+    ttr = tr_df["_t"].to_numpy()
+    w = 0.5 ** ((ttr.max() - ttr) / (86400 * TUNED_HALF_LIFE_DAYS))
+    arms["tuned"] = fit_arm("tuned (GPU search + recency weights)", Xtr, ytr, Xva, yva, TUNED, weights=w, patience=75)
 
     def prep(name, X):
         return X.fillna(-1) if name == "smote" else X
@@ -217,7 +256,15 @@ def main():
     raw_va = model.predict_proba(prep(winner, Xva))[:, 1]
     raw_te = model.predict_proba(prep(winner, Xte))[:, 1]
     iso = IsotonicRegression(out_of_bounds="clip", y_min=0.0005, y_max=0.999).fit(raw_va, yva)
-    cal_va, cal_te = iso.predict(raw_va), iso.predict(raw_te)
+    # The runtime calibrates with this exact table (linear interpolation between points), so every metric
+    # below is computed through the same function. A 0.1% blend of the raw score keeps the mapping strictly
+    # increasing (no ties from isotonic flat steps -> ranking/PR-AUC preserved); probabilities move by <= 0.001.
+    cx, cy = downsample(iso.X_thresholds_, iso.y_thresholds_, 400)
+
+    def calibrate(p):
+        return (1 - CAL_BLEND) * np.interp(p, cx, cy) + CAL_BLEND * np.asarray(p)
+
+    cal_va, cal_te = calibrate(raw_va), calibrate(raw_te)
 
     # threshold derivation on validation (calibrated)
     prec, rec, thr = precision_recall_curve(yva, cal_va)
@@ -288,13 +335,12 @@ def main():
 
     # ---- export model ----
     trees, base_margin = export_booster(model, model.best_iteration + 1)
-    cx, cy = downsample(iso.X_thresholds_, iso.y_thresholds_, 150)
     version = "fraudnet-" + datetime.now(timezone.utc).strftime("%Y.%m.%d")
     ref = {c: [float(x) for x in Xtr[c].quantile([0.01, 0.5, 0.99]).fillna(0)] for c in FEATURES}
     model_json = {
         "version": version, "strategy": winner, "features": FEATURES, "impute": impute,
         "base_margin": base_margin, "trees": trees,
-        "calibration": {"x": cx, "y": cy},
+        "calibration": {"x": cx, "y": cy, "blend": CAL_BLEND},
         "email_risk": {"p": email_maps["p"], "r": email_maps["r"], "prior": prior},
         "thresholds": {"review": t_review, "decline": t_decline, "f1_optimal": t_f1},
         "reference": ref,
@@ -309,10 +355,14 @@ def main():
     rng = np.random.default_rng(SEED)
     cnt = df.groupby("uid").size()
     elig = cnt[(cnt >= 8) & (cnt <= 45)].index.to_numpy()
-    pick = set(rng.choice(elig, size=min(24, len(elig)), replace=False).tolist())
+    pick = set(rng.choice(elig, size=min(20, len(elig)), replace=False).tolist())
+    # make sure the fixtures also exercise the device-context features
+    with_dev = df.loc[df["browser_raw"].notna() | df["os_raw"].notna(), "uid"].unique()
+    elig_dev = np.intersect1d(elig, with_dev)
+    pick |= set(rng.choice(elig_dev, size=min(12, len(elig_dev)), replace=False).tolist())
     sub = df[df["uid"].isin(pick)].sort_values(["uid", "t", "TransactionID"]).reset_index(drop=True)
     sub_feats = build_features(sub, email_maps, prior)  # final (non-OOF) encodings == what runtime uses
-    raw_cols = sub[["card_network", "card_type", "device_type"]].copy()
+    raw_cols = sub[["card_network", "card_type", "device_type", "os_raw", "browser_raw", "screen_raw", "model_raw"]].copy()
     sub = pd.concat([sub.drop(columns=[c for c in FEATURES if c in sub.columns]), sub_feats], axis=1)
     Xp = prep(winner, sub[FEATURES])
     booster = model.get_booster()
@@ -329,8 +379,10 @@ def main():
             "uid": r["uid"], "t": float(r["t"]), "amt": float(r["amt"]),
             "card_network": nz(raw_cols["card_network"].iloc[i]), "card_type": nz(raw_cols["card_type"].iloc[i]),
             "p_email": nz(r["p_email"]), "r_email": nz(r["r_email"]), "device_type": nz(raw_cols["device_type"].iloc[i]),
+            "os": nz(raw_cols["os_raw"].iloc[i]), "browser": nz(raw_cols["browser_raw"].iloc[i]),
+            "screen": nz(raw_cols["screen_raw"].iloc[i]), "model": nz(raw_cols["model_raw"].iloc[i]),
             "features": [None if np.isnan(v) else float(v) for v in sub[FEATURES].iloc[i].to_numpy()],
-            "margin": float(margin[i]), "raw_prob": float(raw_p[i]), "calibrated": float(iso.predict([raw_p[i]])[0]),
+            "margin": float(margin[i]), "raw_prob": float(raw_p[i]), "calibrated": float(calibrate([raw_p[i]])[0]),
             "contribs": [float(x) for x in contribs[i]],
         })
     events.sort(key=lambda e: (e["uid"], e["t"]))

@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { clockParts } from "@/lib/model/features";
 import type { NormTxn, Source } from "@/lib/types";
+import { parseUserAgent } from "./useragent";
 
 /** Static FX table (to USD). The model works in USD; replace with a live feed in production. */
 export const FX_TO_USD: Record<string, number> = {
@@ -75,7 +76,8 @@ export function normalizeApiInput(body: unknown, source: Source = "api"): NormRe
   const tz = num(body.tz_offset_minutes) ?? 0;
   const email = str(customer.email, 120)?.toLowerCase();
   const rEmail = str(recipient.email, 120)?.toLowerCase();
-  const devType = str(device.type, 12)?.toLowerCase();
+  const ua = parseUserAgent(str(device.user_agent, 512));
+  const devType = str(device.type, 12)?.toLowerCase() ?? ua.type;
 
   const txn: NormTxn = {
     id: str(body.transaction_id, 64) ?? `txn_${randomUUID().replace(/-/g, "").slice(0, 20)}`,
@@ -96,6 +98,10 @@ export function normalizeApiInput(body: unknown, source: Source = "api"): NormRe
     merchantCountry: cc(merchant.country),
     deviceId: str(device.id, 80),
     deviceType: devType === "mobile" || devType === "desktop" ? devType : devType === "tablet" ? "mobile" : undefined,
+    deviceOs: str(device.os, 60) ?? ua.os,
+    deviceBrowser: str(device.browser, 60) ?? ua.browser,
+    deviceScreen: str(device.screen, 20),
+    deviceModel: str(device.model, 80) ?? ua.model,
     ip: str(device.ip, 45),
     geo,
     billingCountry: cc(billing.country),

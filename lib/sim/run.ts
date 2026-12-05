@@ -64,5 +64,7 @@ export async function runScenario(store: Store, scenario: Scenario, count: numbe
   const events: NormTxn[] = [];
   for (let i = 0; i < count; i++) events.push(...generate(scenario, now - (count - 1 - i) * 0.4, r));
   events.sort((a, b) => a.ts - b.ts);
-  return scoreAll(store, events, true);
+  // explanations are still produced for every REVIEW/DECLINE (score.ts); skipping them for clean approvals
+  // keeps the simulator cheap with the large tuned model
+  return scoreAll(store, events, false);
 }

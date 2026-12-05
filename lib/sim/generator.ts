@@ -61,11 +61,36 @@ export interface Customer {
   network: string;
   type: string;
   home: City;
-  devices: { id: string; type: "mobile" | "desktop" }[];
+  devices: SimDevice[];
   avgUsd: number;
   cats: string[];
   ip: string;
 }
+
+export interface SimDevice { id: string; type: "mobile" | "desktop"; os: string; browser: string; screen: string; model: string }
+const DESKTOP_KITS = [
+  { os: "Windows 10", browser: "chrome 120.0", screen: "1920x1080", model: "Windows" },
+  { os: "Windows 10", browser: "edge 120.0", screen: "1366x768", model: "Windows" },
+  { os: "Windows 10", browser: "firefox 121.0", screen: "1536x864", model: "Windows" },
+  { os: "Mac OS X 10_15_7", browser: "safari 17.0", screen: "2560x1600", model: "MacOS" },
+  { os: "Mac OS X 10_15_7", browser: "chrome 120.0", screen: "1440x900", model: "MacOS" },
+];
+const MOBILE_KITS = [
+  { os: "iOS 17.1", browser: "mobile safari 17.0", screen: "2532x1170", model: "iOS Device" },
+  { os: "iOS 16.6", browser: "mobile safari 16.0", screen: "2340x1080", model: "iOS Device" },
+  { os: "Android 13", browser: "chrome 120.0 for android", screen: "2400x1080", model: "SM-G991B" },
+  { os: "Android 12", browser: "samsung browser 23.0", screen: "2220x1080", model: "SM-A525F" },
+  { os: "Android 13", browser: "chrome 119.0 for android", screen: "2412x1080", model: "moto g(60)" },
+];
+export const deviceKit = (r: Rng, id: string, type: "mobile" | "desktop"): SimDevice => ({ id, type, ...r.pick(type === "mobile" ? MOBILE_KITS : DESKTOP_KITS) });
+const applyDevice = (t: NormTxn, d: SimDevice) => {
+  t.deviceId = d.id;
+  t.deviceType = d.type;
+  t.deviceOs = d.os;
+  t.deviceBrowser = d.browser;
+  t.deviceScreen = d.screen;
+  t.deviceModel = d.model;
+};
 
 const FIRST = ["aarav", "vivaan", "diya", "ananya", "rohan", "meera", "kabir", "isha", "arjun", "saanvi", "liam", "olivia", "noah", "emma", "mason", "ava", "lucas", "mia", "ethan", "zoe", "yuki", "chen", "omar", "fatima", "lars", "ines"];
 const LAST = ["sharma", "singh", "patel", "gupta", "khan", "verma", "reddy", "nair", "smith", "johnson", "brown", "miller", "davis", "garcia", "lee", "wang", "mueller", "rossi", "silva", "kim"];
@@ -88,7 +113,7 @@ export function customerAt(i: number): Customer {
     network: r.pick(["visa", "visa", "visa", "mastercard", "mastercard", "american express", "discover", "rupay"]),
     type: r.pick(["credit", "credit", "debit"]),
     home,
-    devices: Array.from({ length: nd }, (_, k) => ({ id: `dev_${i}_${k}`, type: r.chance(0.6) ? ("mobile" as const) : ("desktop" as const) })),
+    devices: Array.from({ length: nd }, (_, k) => deviceKit(r, `dev_${i}_${k}`, r.chance(0.6) ? "mobile" : "desktop")),
     avgUsd: Math.exp(3.0 + r.normal() * 0.55), // median ~ $20
     cats: Array.from({ length: 4 }, () => r.pick(CATEGORIES)),
     ip: `${r.int(11, 223)}.${r.int(0, 255)}.${r.int(0, 255)}.${r.int(1, 254)}`,
@@ -131,6 +156,10 @@ function base(c: Customer, ts: number, r: Rng): NormTxn {
     merchantCountry: c.home.country,
     deviceId: dev.id,
     deviceType: dev.type,
+    deviceOs: dev.os,
+    deviceBrowser: dev.browser,
+    deviceScreen: dev.screen,
+    deviceModel: dev.model,
     ip: c.ip,
     geo: { lat: c.home.lat + r.normal() * 0.05, lon: c.home.lon + r.normal() * 0.05, country: c.home.country, city: c.home.name },
     billingCountry: c.home.country,
@@ -159,7 +188,7 @@ export function cardTesting(now: number, r: Rng): NormTxn[] {
     cardId: `card_x${r.int(100000, 999999).toString(36)}`,
     customerId: `cus_x${r.int(1000, 9999)}`,
     email: `${r.pick(FIRST)}${r.int(100, 999)}@${r.pick(BAD_DOMAINS)}`,
-    devices: [{ id: `dev_bot_${r.int(1, 999)}`, type: "desktop" }],
+    devices: [deviceKit(r, `dev_bot_${r.int(1, 999)}`, "desktop")],
   };
   const n = r.int(7, 11);
   const gap = r.int(18, 40);
@@ -173,8 +202,7 @@ export function cardTesting(now: number, r: Rng): NormTxn[] {
     t.currency = "USD";
     t.amountUsd = t.amount;
     t.merchantCategory = r.pick(["streaming", "marketplace", "software"]);
-    t.deviceId = botDev;
-    t.deviceType = "desktop";
+    applyDevice(t, { id: botDev, type: "desktop", os: "Linux", browser: "chrome 90.0", screen: "800x600", model: "rv:90.0" });
     t.ip = `185.${r.int(1, 254)}.${r.int(1, 254)}.${r.int(1, 254)}`;
     t.geo = { lat: city.lat, lon: city.lon, country: city.country, city: city.name };
     t.sim = { fraud: true, scenario: "card_testing" };
@@ -196,8 +224,7 @@ export function accountTakeover(now: number, r: Rng): NormTxn[] {
   if (t.ts > now) t.ts -= 86400; // stay in the past
   t.ts = Math.max(t.ts, now - 6 * 3600);
   t.tzOffsetMin = city.tz;
-  t.deviceId = `dev_atk_${r.int(1000, 99999)}`;
-  t.deviceType = r.chance(0.7) ? "mobile" : "desktop";
+  applyDevice(t, deviceKit(r, `dev_atk_${r.int(1000, 99999)}`, r.chance(0.7) ? "mobile" : "desktop"));
   t.ip = `${r.pick([41, 86, 105, 154, 197])}.${r.int(1, 254)}.${r.int(1, 254)}.${r.int(1, 254)}`;
   t.geo = { lat: city.lat, lon: city.lon, country: city.country, city: city.name };
   t.merchantCategory = r.pick(FRAUD_CATEGORIES);
@@ -215,7 +242,7 @@ export function impossibleTravel(now: number, r: Rng): NormTxn[] {
   const second = base(c, now, r);
   second.geo = { lat: far.lat, lon: far.lon, country: far.country, city: far.name };
   second.tzOffsetMin = far.tz;
-  second.deviceId = `dev_trv_${r.int(1000, 99999)}`;
+  applyDevice(second, deviceKit(r, `dev_trv_${r.int(1000, 99999)}`, r.chance(0.5) ? "mobile" : "desktop"));
   second.ip = `${r.int(30, 200)}.${r.int(1, 254)}.${r.int(1, 254)}.${r.int(1, 254)}`;
   second.amountUsd = Math.round(second.amountUsd * 3 * 100) / 100;
   second.amount = second.amountUsd;
@@ -234,7 +261,7 @@ export function highValueNewCard(now: number, r: Rng): NormTxn[] {
     customerId: `cus_n${r.int(1000, 99999)}`,
     email: `${r.pick(FIRST)}${r.int(100, 9999)}@${r.pick(BAD_DOMAINS)}`,
     home: city,
-    devices: [{ id: `dev_new_${r.int(1000, 99999)}`, type: r.chance(0.5) ? "mobile" : "desktop" }],
+    devices: [deviceKit(r, `dev_new_${r.int(1000, 99999)}`, r.chance(0.5) ? "mobile" : "desktop")],
     avgUsd: 900,
   };
   const t = base(nc, now, r);

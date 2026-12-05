@@ -44,7 +44,55 @@ FEATURES = [
     "amt_max_prior",
     "amt_over_max",
     "n_dist_email_prior",
+    # --- behaviour (v2): all derivable online from the per-card profile ---
+    "n_10m",
+    "n_30d",
+    "n_same_amt_30d",
+    "amt_diff_prev",
+    "gap_prev2",
+    "mean_gap",
+    "gap_ratio",
+    "hour_dev",
+    "new_p_email",
+    "new_r_email",
+    "n_dist_remail_prior",
+    "new_device_type",
+    "n_dist_dtype_prior",
+    # --- device context (v2): from the checkout's user agent / device fingerprint ---
+    "os_family",
+    "browser_family",
+    "browser_mobile",
+    "browser_version",
+    "screen_w",
+    "screen_h",
+    "device_brand",
 ]
+
+MONTH = 30 * DAY
+# first matching rule wins; anything else that is present -> len(rules); missing -> NaN
+OS_RULES = ["windows", "ios", "mac", "android", "linux"]
+BROWSER_RULES = ["chrome", "safari", "firefox", "edge", "ie ", "samsung", "opera"]
+BRAND_RULES = ["windows", "ios", "mac", "sm-|samsung", "moto", "huawei|-l[0-9]", "rv:", "lg-"]
+MOBILE_RE = "mobile|android|ios|samsung"
+
+
+def family(series: pd.Series, rules: list) -> np.ndarray:
+    s = series.astype("object").where(series.notna(), "").astype(str).str.lower()
+    out = np.where(s != "", float(len(rules)), np.nan)
+    for i in reversed(range(len(rules))):
+        out = np.where(s.str.contains(rules[i], regex=True).to_numpy(), float(i), out)
+    return out
+
+
+def cents(a: np.ndarray) -> np.ndarray:
+    return np.floor(a * 100 + 0.5).astype("int64")  # == JS Math.round(a*100) for positive amounts
+
+
+def prior_new_flag(uid_code: np.ndarray, values: pd.Series) -> np.ndarray:
+    """1 where this card shows a value (non-missing) it never showed before, else 0."""
+    v = values.astype("object").where(values.notna(), "__missing__")
+    first = (pd.DataFrame({"u": uid_code, "e": v.to_numpy()}).groupby(["u", "e"]).cumcount() == 0).to_numpy()
+    return (first & (v.to_numpy() != "__missing__")).astype("float64")
 
 CARD_NETWORK = {"visa": 0, "mastercard": 1, "american express": 2, "discover": 3}
 CARD_NETWORK_OTHER = 4
@@ -153,5 +201,54 @@ def build_features(df: pd.DataFrame, email_maps: dict, email_prior: float, oof_t
     new_flag = new_flag & (em.to_numpy() != "__missing__")
     dist_incl = pd.Series(new_flag.astype("float64")).groupby(uid_code, sort=False).cumsum().to_numpy()
     out["n_dist_email_prior"] = dist_incl - new_flag.astype("float64")
+
+    # ---- v2 behaviour features ----
+    for name, w in (("n_10m", 600), ("n_30d", MONTH)):
+        left = np.searchsorted(key, uid_code * big + (t - w), side="right")
+        out[name] = (pos - left).astype("float64")
+    # same amount (to the cent) on this card in the last 30 days
+    c = cents(amt)
+    sub = pd.DataFrame({"g": pd.factorize(pd.Series(uid_code).astype(str) + ":" + pd.Series(c).astype(str))[0], "t": t, "p": pos})
+    sub = sub.sort_values(["g", "p"], kind="stable")
+    k2 = sub["g"].to_numpy().astype("float64") * big + sub["t"].to_numpy()
+    left2 = np.searchsorted(k2, sub["g"].to_numpy() * big + (sub["t"].to_numpy() - MONTH), side="right")
+    cnt = np.empty(n)
+    cnt[sub["p"].to_numpy()] = np.arange(n) - left2
+    out["n_same_amt_30d"] = cnt
+    prev_amt = pd.Series(amt).groupby(uid_code, sort=False).shift(1).to_numpy()
+    out["amt_diff_prev"] = amt - prev_amt
+    prev2_t = pd.Series(t).groupby(uid_code, sort=False).shift(2).to_numpy()
+    out["gap_prev2"] = t - prev2_t
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean_gap = np.where(n_prior > 0, (t - first_t) / np.maximum(n_prior, 1), np.nan)
+        out["mean_gap"] = mean_gap
+        out["gap_ratio"] = np.where(mean_gap > 0, (t - prev_t) / mean_gap, np.nan)
+        hr = out["hour"].to_numpy()
+        hs, hc = np.sin(2 * np.pi * hr / 24), np.cos(2 * np.pi * hr / 24)
+        ms = np.where(n_prior > 0, (pd.Series(hs).groupby(uid_code, sort=False).cumsum().to_numpy() - hs) / np.maximum(n_prior, 1), np.nan)
+        mc = np.where(n_prior > 0, (pd.Series(hc).groupby(uid_code, sort=False).cumsum().to_numpy() - hc) / np.maximum(n_prior, 1), np.nan)
+        # rounded so float noise from different summation order (offline cumsum vs online running sum)
+        # can never push a value across a split threshold
+        out["hour_dev"] = np.round(1 - (hs * ms + hc * mc), 6)
+    for col, flag, dist in (("p_email", "new_p_email", None), ("r_email", "new_r_email", "n_dist_remail_prior"),
+                            ("device_type", "new_device_type", "n_dist_dtype_prior")):
+        vals = df[col]
+        if col == "device_type":
+            vals = vals.astype("object").where(vals.notna(), None).map(lambda v: v.lower() if isinstance(v, str) else v)
+        nf = prior_new_flag(uid_code, vals)
+        out[flag] = np.where(n_prior > 0, nf, np.nan)
+        if dist:
+            out[dist] = pd.Series(nf).groupby(uid_code, sort=False).cumsum().to_numpy() - nf
+
+    # ---- v2 device context ----
+    out["os_family"] = family(df["os_raw"], OS_RULES)
+    out["browser_family"] = family(df["browser_raw"], BROWSER_RULES)
+    br = df["browser_raw"].astype("object").where(df["browser_raw"].notna(), "").astype(str).str.lower()
+    out["browser_mobile"] = np.where(br != "", br.str.contains(MOBILE_RE, regex=True).astype("float64"), np.nan)
+    out["browser_version"] = br.str.extract(r"(\d+)")[0].astype("float64").to_numpy()
+    wh = df["screen_raw"].astype("object").where(df["screen_raw"].notna(), "").astype(str).str.extract(r"(\d+)x(\d+)").astype("float64")
+    out["screen_w"] = wh[0].to_numpy()
+    out["screen_h"] = wh[1].to_numpy()
+    out["device_brand"] = family(df["model_raw"], BRAND_RULES)
 
     return out[FEATURES]

@@ -27,7 +27,7 @@ export interface ModelFile {
   impute: number | null;
   base_margin: number;
   trees: CompactTree[];
-  calibration: { x: number[]; y: number[] };
+  calibration: { x: number[]; y: number[]; blend?: number };
   email_risk: { p: Record<string, number>; r: Record<string, number>; prior: number };
   thresholds: { review: number; decline: number; f1_optimal: number };
   reference: Record<string, number[]>;
@@ -113,8 +113,13 @@ export class GbdtModel {
     return sigmoid(this.margin(x));
   }
 
-  /** Isotonic calibration table -> piece-wise linear lookup. */
+  /** Isotonic calibration table -> piece-wise linear lookup, plus a tiny raw-score blend (== ml/train.py). */
   calibrate(p: number): number {
+    const b = this.meta.calibration.blend ?? 0;
+    return (1 - b) * this.interp(p) + b * p;
+  }
+
+  private interp(p: number): number {
     const { x, y } = this.meta.calibration;
     if (p <= x[0]) return y[0];
     if (p >= x[x.length - 1]) return y[y.length - 1];
@@ -153,13 +158,15 @@ export class GbdtModel {
     return phi;
   }
 
+  // path element storage, allocated once and reused by every tree / call (scoring is synchronous)
+  private buf: { fi: Int32Array; zf: Float64Array; of: Float64Array; pw: Float64Array } | null = null;
+
   private treeShap(tr: PreparedTree, x: Float64Array, phi: Float64Array, D: number) {
-    // path element storage: flat typed arrays for speed
     const size = (D + 1) * (D + 2);
-    const fi = new Int32Array(size);
-    const zf = new Float64Array(size);
-    const of = new Float64Array(size);
-    const pw = new Float64Array(size);
+    if (!this.buf || this.buf.fi.length < size) {
+      this.buf = { fi: new Int32Array(size), zf: new Float64Array(size), of: new Float64Array(size), pw: new Float64Array(size) };
+    }
+    const { fi, zf, of, pw } = this.buf;
 
     const extend = (off: number, depth: number, z: number, o: number, feat: number) => {
       fi[off + depth] = feat;

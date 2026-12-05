@@ -53,7 +53,7 @@ export function fromStripe(evt: unknown): NormResult {
       card: { id: card?.fingerprint ? `stp_${card.fingerprint}` : o.customer ? `stp_${o.customer}` : o.id, network: card?.brand, type: card?.funding, country: card?.country },
       customer: { id: o.customer, email: o.receipt_email ?? o.billing_details?.email },
       merchant: { category: md.category },
-      device: { id: md.device_id, type: md.device_type, ip: md.ip },
+      device: { id: md.device_id, type: md.device_type, ip: md.ip, user_agent: md.user_agent, os: md.os, browser: md.browser, screen: md.screen, model: md.device_model },
       billing: { country: o.billing_details?.address?.country },
       recipient: { country: o.shipping?.address?.country },
     },

@@ -25,6 +25,11 @@ export interface NormTxn {
   merchantCountry?: string;
   deviceId?: string;
   deviceType?: string;
+  /** device context from the checkout (user agent / fingerprint): e.g. "Windows 10", "chrome 120.0", "1920x1080", "SM-G991B" */
+  deviceOs?: string;
+  deviceBrowser?: string;
+  deviceScreen?: string;
+  deviceModel?: string;
   ip?: string;
   geo?: { lat: number; lon: number; country?: string; city?: string };
   billingCountry?: string;
@@ -48,6 +53,13 @@ export interface CardProfile {
   devices: string[];
   countries: string[];
   categories: string[];
+  /** v2 profile fields (optional so older stored profiles still load) */
+  remails?: string[];
+  dtypes?: string[];
+  lastAmt?: number;
+  prevTs?: number;
+  hsSum?: number;
+  hcSum?: number;
   lastGeo?: { lat: number; lon: number; ts: number; country?: string; city?: string };
 }
 

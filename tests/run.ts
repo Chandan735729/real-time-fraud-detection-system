@@ -47,6 +47,10 @@ async function parity() {
         pEmail: e.p_email,
         rEmail: e.r_email,
         deviceType: e.device_type,
+        os: e.os,
+        browser: e.browser,
+        screen: e.screen,
+        model: e.model,
       },
       prof,
       model.meta,
@@ -68,14 +72,15 @@ async function parity() {
     check("shap additivity", Math.abs(sum - pr.margin) < 1e-4, `${sum} vs ${pr.margin}`);
     profiles.set(
       e.uid,
-      updateProfile(prof, e.t, e.amt, { email: e.p_email }),
+      updateProfile(prof, e.t, e.amt, { email: e.p_email, recipientEmail: e.r_email, deviceType: e.device_type, hour: Math.floor(e.t / 3600) % 24 }),
     );
   }
   console.log(`  events=${fx.events.length}  feature mismatches=${featBad}`);
   console.log(`  max |margin diff|=${maxMargin.toExponential(2)}  max |calibrated diff|=${maxCal.toExponential(2)}  max |SHAP diff|=${maxShap.toExponential(2)}`);
   check("features match python", featBad === 0);
   check("margin parity", maxMargin < 1e-4, String(maxMargin));
-  check("calibrated parity", maxCal < 1e-5, String(maxCal));
+  // xgboost accumulates ~1000 leaf values in float32 (~1e-5 error); TS uses float64, so allow float32-level noise
+  check("calibrated parity", maxCal < 1e-4, String(maxCal));
   check("shap parity vs xgboost pred_contribs (float32 tolerance)", maxShap < 5e-3, String(maxShap));
 }
 
@@ -144,6 +149,17 @@ async function engine() {
     const x2 = await scoreTransaction(e1.txn, store, { idempotencyKey: "k-123" });
     check("idempotent replay returns same record", x1.record.id === x2.record.id && x2.replayed === true);
   }
+
+  // user-agent -> device context (same shapes as the training data)
+  const { parseUserAgent } = await import("../lib/adapters/useragent");
+  const win = parseUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+  check("UA: windows chrome", win.os === "Windows 10" && win.browser === "chrome 120.0" && win.type === "desktop", JSON.stringify(win));
+  const iph = parseUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Mobile/15E148 Safari/604.1");
+  check("UA: iphone safari", iph.os === "iOS 17.1" && iph.browser === "mobile safari 17.0" && iph.type === "mobile", JSON.stringify(iph));
+  const and = parseUserAgent("Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+  check("UA: android chrome + model", and.os === "Android 13" && and.browser === "chrome 120.0 for android" && and.model === "SM-G991B", JSON.stringify(and));
+  const withUa = normalizeApiInput({ amount: 10, card: { id: "c_ua" }, device: { user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36", screen: "1920x1080" } });
+  check("API derives device context from user_agent", withUa.ok && withUa.txn.deviceOs === "Windows 10" && withUa.txn.deviceType === "desktop" && withUa.txn.deviceScreen === "1920x1080");
 
   // validation
   const bad = normalizeApiInput({ amount: -5, card: {} });
