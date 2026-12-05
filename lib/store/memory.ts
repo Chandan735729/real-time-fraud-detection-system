@@ -60,6 +60,18 @@ export class MemoryStore implements Store {
   async setMeta(key: string, v: string) {
     this.meta.set(key, v);
   }
+  private docs = new Map<string, { v: unknown; exp: number }>();
+  async getJsonMany<T>(keys: string[]) {
+    const now = Date.now();
+    return keys.map((k) => {
+      const d = this.docs.get(k);
+      return d && d.exp > now ? (structuredClone(d.v) as T) : null;
+    });
+  }
+  async setJsonMany(entries: [string, unknown][], ttlSec: number) {
+    for (const [k, v] of entries) this.docs.set(k, { v: structuredClone(v), exp: Date.now() + ttlSec * 1000 });
+    if (this.docs.size > 50_000) this.docs.delete(this.docs.keys().next().value as string);
+  }
   private counters = new Map<string, number>();
   async incr(key: string, by: number) {
     const v = (this.counters.get(key) ?? 0) + by;
@@ -74,5 +86,6 @@ export class MemoryStore implements Store {
     this.policy = null;
     this.idem.clear();
     this.meta.clear();
+    this.docs.clear();
   }
 }

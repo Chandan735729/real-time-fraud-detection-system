@@ -182,6 +182,9 @@ The live demo runs on Vercel with **Upstash Redis (free plan) connected through 
 | `FRAUDSHIELD_API_KEYS` | Comma-separated keys for `/api/v1/*`. **Unset = public demo key** (shown in the console). Set this for any real use. |
 | `RAZORPAY_WEBHOOK_SECRET` | Secret configured on the Razorpay webhook. Unset = public demo secret. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe endpoint signing secret. Unset = public demo secret. |
+| `CONSOLE_PASSWORD` | Turns on the analyst console login (signed 12 h HttpOnly session). **Unset = open demo mode**: anyone with the link can change policy and label cases. |
+| `SESSION_SECRET` | Optional dedicated key for signing console sessions (otherwise derived from the password). |
+| `STORE_TIMEOUT_MS` | Deadline for each Redis call (default 1500). On timeout/outage the engine still answers, flagged `degraded: true`. |
 | `SIM_DAILY_EVENT_BUDGET` | Max simulator events per UTC day (default 1500) — protects the free Redis quota on a public demo. Real `/api/v1/*` calls are not affected. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Durable state. Create a free Redis at upstash.com (or the Vercel Marketplace integration, which sets `KV_REST_API_URL` / `KV_REST_API_TOKEN` — also supported). |
 
@@ -225,15 +228,20 @@ curl.exe -X POST http://localhost:3000/api/v1/webhooks/razorpay -H "x-razorpay-s
 
 ## 7. Retrain on your own data
 
+The shipped model learned from a public dataset. For a real business, the biggest accuracy gain is retraining on **its own** outcomes:
+
 ```powershell
 python -m venv venv; .\venv\Scripts\Activate.ps1
 pip install -r ml/requirements.txt
-python ml/train.py --data data                 # full run, ~2 minutes
-python ml/train.py --strategy smote            # force the SMOTE arm
-npm test                                       # proves the new JSON == Python
+# 1. download the training export from the console (Integrations -> Retraining) or GET /api/console/export
+# 2. train a candidate into its own folder (needs >= 2,000 settled payments and >= 50 confirmed frauds)
+python ml/train.py --format fraudshield --data fraudshield_training_export.csv --out-dir candidate
+# 3. prove the TypeScript runtime matches the new model; compare candidate/metrics.json with the live Model page
+npx tsx tests/parity-dir.ts candidate
+# 4. if better: copy candidate/* into model/, run npm test, commit -> Vercel redeploys
 ```
 
-Outputs `model/fraud_model.json`, `model/metrics.json` (feeds the Model page) and `model/parity.json`. Commit and redeploy. Details in [ml/README.md](ml/README.md).
+Export label policy: **fraud** = analyst-confirmed or chargeback (feedback API); **legit** = cleared by an analyst, or unlabeled and older than the 30-day chargeback window; younger unlabeled payments are left out (outcome not known yet). The live store keeps recent activity only, so download the export regularly and keep the files. Retraining on the public dataset: `python ml/train.py` then `python ml/calibrate_engine.py`. Details in [ml/README.md](ml/README.md).
 
 ## 8. Optional Kafka adapter
 
@@ -265,12 +273,29 @@ streaming/          optional Kafka producer / bridge / docker-compose
 legacy/             original semester-project scripts (Streamlit dashboard, Kafka consumer, old training, config)
 ```
 
-## 10. Known limits & roadmap
+## 10. Going live: production checklist
 
-* Shipped model is trained on a public dataset; accuracy on a specific business needs retraining (pipeline + feedback export included).
-* FX rates are a static table; use a live feed in production.
-* Dashboard has no user login (demo build). Put it behind Vercel password protection / SSO before exposing real data; API is key-protected.
-* Roadmap: outbound decision webhooks, device-fingerprint graph features, scheduled retraining job, PSI drift monitoring, SSO + roles.
+Everything below is already built; these are the switches an organisation flips.
+
+| Step | How | Why |
+|---|---|---|
+| 1. Lock the console | set `CONSOLE_PASSWORD` (+ `SESSION_SECRET`) on Vercel | otherwise anyone with the link can change policy or label cards (labels affect scoring) |
+| 2. Private API keys | set `FRAUDSHIELD_API_KEYS=key1,key2` | the demo key is public |
+| 3. Webhook secrets | set `RAZORPAY_WEBHOOK_SECRET` / `STRIPE_WEBHOOK_SECRET` | the demo secret is public |
+| 4. Durable store | Upstash Redis (connected on the live demo) | profiles, decisions and labels survive restarts and are shared across instances |
+| 5. Send rich inputs | `card.id` = your card token, `customer.created_at`, `device.user_agent`, `device.id`, `device.ip`, `geo` | every missing field removes a signal (exact card identity alone is worth +0.14 PR-AUC) |
+| 6. Close the loop | chargebacks → `POST /api/v1/transactions/:id/feedback`; analysts work the Review queue | confirmed fraud immediately raises risk on that card and becomes training data |
+| 7. Retrain on your data | export → `train.py --format fraudshield` → `parity-dir.ts` (section 7) | public-data model → your-data model is the largest real-world gain |
+| 8. Tune thresholds | Rules & policy page | trade fraud caught vs customer friction for your margins |
+| 9. Monitor | `GET /api/v1/health` (`store_ok`, 503 when degraded), `degraded` flag on responses, Overview KPIs | detect outages and drift |
+
+Reliability built in: per-call store deadline + degraded-mode scoring (no 500s to the checkout), idempotency keys, per-key rate limiting, signed webhooks with a replay window, cross-card device/IP/e-mail linking, same-origin guard and optional login on the console.
+
+Known limits:
+* The shipped model is trained on a public dataset; its absolute accuracy on a particular business is unknown until retrained on that business's outcomes (step 7).
+* Rules the public data cannot test (impossible travel, geo mismatch, merchant category, watch-list country, new device at night, shared device/IP/e-mail) use domain-knowledge weights, labelled *domain default* in the console.
+* FX rates are a static table (use a live feed in production); one shared console password (no per-user accounts or roles yet).
+* Roadmap: outbound decision webhooks, scheduled export/retraining job, PSI drift monitoring, SSO + roles.
 
 ## Dataset & references
 

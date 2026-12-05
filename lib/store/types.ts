@@ -18,6 +18,9 @@ export interface Store {
   setMeta(key: string, value: string): Promise<void>;
   /** atomic counter used for quotas; returns the new value. Key should embed its period (e.g. a date). */
   incr(key: string, by: number, ttlSec: number): Promise<number>;
+  /** small JSON documents by key (entity link index); missing keys come back as null */
+  getJsonMany<T>(keys: string[]): Promise<(T | null)[]>;
+  setJsonMany(entries: [string, unknown][], ttlSec: number): Promise<void>;
   /** wipe everything (demo reset) */
   reset(): Promise<void>;
 }

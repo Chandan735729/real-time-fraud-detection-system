@@ -104,7 +104,22 @@ function handSetRules(): RuleConfig[] {
       weight: 0.15,
       params: {},
     },
+    {
+      id: "shared_identity",
+      name: "Device / IP / e-mail shared across cards",
+      description: "The same device, IP address or e-mail was used with several different cards in 24 h - typical of card-testing bots and fraud rings.",
+      enabled: true,
+      weight: 0.35,
+      params: { minCards: 3 },
+    },
   ];
+}
+
+/** Policies saved before a rule existed get the new rule (with defaults) instead of silently ignoring it. */
+export function withDefaultRules(p: Policy): Policy {
+  const have = new Set(p.rules.map((r) => r.id));
+  const missing = defaultRules().filter((r) => !have.has(r.id));
+  return missing.length ? { ...p, rules: [...p.rules, ...missing] } : p;
 }
 
 export function defaultPolicy(): Policy {
@@ -149,6 +164,9 @@ export interface RuleContext {
   features: Record<string, number | null>;
   hour: number;
   policy: Policy;
+  /** distinct OTHER cards seen with this device / IP / e-mail in the last 24 h (lib/engine/links.ts) */
+  links?: { device?: number; ip?: number; email?: number };
+  linkLabels?: { device?: string; ip?: string; email?: string };
 }
 
 const usd = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -230,6 +248,19 @@ export function evaluateRules(ctx: RuleContext): RuleHit[] {
   const rhc = get("high_risk_country");
   if (rhc && txn.geo?.country && policy.highRiskCountries.includes(txn.geo.country)) {
     fire(rhc, `Transaction originates from watch-listed country ${txn.geo.country}`);
+  }
+
+  // 11. one device / IP / e-mail used by many different cards
+  const rs = get("shared_identity");
+  if (rs && ctx.links) {
+    const min = rs.params.minCards ?? 3;
+    const top = (Object.entries(ctx.links) as [keyof NonNullable<RuleContext["links"]>, number][])
+      .filter(([, n]) => n >= min)
+      .sort((a, b) => b[1] - a[1])[0];
+    if (top) {
+      const what = top[0] === "ip" ? "IP address" : top[0] === "email" ? "E-mail" : "Device";
+      fire(rs, `${what} ${ctx.linkLabels?.[top[0]] ?? ""} used with ${top[1]} other card${top[1] === 1 ? "" : "s"} in 24 h`.replace("  ", " "));
+    }
   }
   return hits;
 }

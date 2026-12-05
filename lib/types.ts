@@ -105,6 +105,8 @@ export interface ScoreResult {
   modelVersion: string;
   policyVersion: number;
   listMatch?: { list: "block" | "allow"; field: string };
+  /** true when the store was unavailable: scored without card history / custom policy */
+  degraded?: boolean;
 }
 
 export type LabelValue = "fraud" | "legit";

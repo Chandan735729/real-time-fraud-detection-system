@@ -1,12 +1,12 @@
 import { apiError, json, readJson, sameOrigin } from "@/lib/http";
-import { defaultPolicy } from "@/lib/engine/rules";
+import { defaultPolicy, withDefaultRules } from "@/lib/engine/rules";
 import { getStore } from "@/lib/store";
 import type { Policy } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return json({ policy: await getStore().getPolicy(), defaults: defaultPolicy() });
+  return json({ policy: withDefaultRules(await getStore().getPolicy()), defaults: defaultPolicy() });
 }
 
 const list = (v: unknown, max = 200): string[] =>
@@ -17,7 +17,7 @@ export async function PUT(req: Request) {
   const body = await readJson(req, 128_000);
   if (!body.ok) return body.res;
   const store = getStore();
-  const cur = await store.getPolicy();
+  const cur = withDefaultRules(await store.getPolicy());
   const b = body.body as Partial<Policy> & { reset?: boolean };
   if (b.reset) {
     const d = defaultPolicy();

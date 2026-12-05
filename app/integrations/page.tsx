@@ -211,9 +211,10 @@ d = r.json()   # d["decision"] in APPROVE | REVIEW | DECLINE`;
           <Card title="Close the feedback loop">
             <ol className="muted" style={{ paddingLeft: 18, lineHeight: 1.8, marginTop: 0 }}>
               <li>Analysts click <b>Confirm fraud / Mark legitimate</b> in the Review queue, or your system posts chargebacks to <code>POST /api/v1/transactions/:id/feedback</code>.</li>
-              <li>Download the labelled set: <a className="btn sm" href="/api/console/export">fraudshield_labels.csv</a></li>
-              <li>Append it to your history and retrain: <code>python ml/train.py --data your_data/</code> (see <code>ml/README.md</code>).</li>
-              <li>The script writes <code>model/fraud_model.json</code>; commit it and Vercel redeploys with the new model. A parity test proves the TypeScript runtime matches Python.</li>
+              <li>Download the training export: <a className="btn sm" href="/api/console/export">fraudshield_training_export.csv</a> - confirmed frauds, analyst-cleared payments, and payments older than the 30-day chargeback window (settled = genuine). Keep appending these files: the live store only holds recent activity.</li>
+              <li>Train a candidate: <code>python ml/train.py --format fraudshield --data export.csv --out-dir candidate/</code> (needs ≥ 2,000 settled payments and ≥ 50 confirmed frauds).</li>
+              <li>Check it: <code>npx tsx tests/parity-dir.ts candidate/</code> proves the TypeScript runtime matches the new model; compare its <code>metrics.json</code> with the live Model page.</li>
+              <li>If it is better, copy it into <code>model/</code>, run <code>npm test</code>, commit, and Vercel redeploys with your own model.</li>
             </ol>
           </Card>
           <Card title="Why retrain on your own data?">

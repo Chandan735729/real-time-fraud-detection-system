@@ -3,7 +3,8 @@
 import { performance } from "node:perf_hooks";
 import { getModel } from "@/lib/model/gbdt";
 import { computeFeatures, updateProfile } from "@/lib/model/features";
-import { combine, emailDomain, evaluateRules, matchLists } from "./rules";
+import { linkKeys, otherCards, addCard, LINK_WINDOW_SEC, type LinkDoc } from "./links";
+import { withDefaultRules, defaultPolicy, combine, emailDomain, evaluateRules, matchLists } from "./rules";
 import { modelReasons, ruleReasons } from "./reasons";
 import { localClock } from "@/lib/adapters/generic";
 import type { Contribution, Decision, NormTxn, Reason, ScoreResult, TxnRecord } from "@/lib/types";
@@ -25,16 +26,40 @@ export interface ScoreOutcome {
 
 export async function scoreTransaction(txn: NormTxn, store: Store, opts: ScoreOptions = {}): Promise<ScoreOutcome> {
   const t0 = performance.now();
+  // Fail-safe: a slow or unavailable store must never break the merchant's checkout. Reads fall back to
+  // "no history" + default policy, writes are best-effort, and the response is flagged `degraded`.
+  let degraded = false;
+  const safe = async <T,>(p: Promise<T>, fallback: T): Promise<T> => {
+    try {
+      return await p;
+    } catch (e) {
+      degraded = true;
+      console.error("[fraudshield] store unavailable:", (e as Error).message);
+      return fallback;
+    }
+  };
   if (opts.idempotencyKey) {
-    const prev = await store.getIdempotent(opts.idempotencyKey);
+    const prev = await safe(store.getIdempotent(opts.idempotencyKey), null);
     if (prev) {
-      const rec = await store.getRecord(prev);
+      const rec = await safe(store.getRecord(prev), null);
       if (rec) return { record: rec, result: rec.result, replayed: true };
     }
   }
 
   const model = getModel();
-  const [profile, policy] = await Promise.all([store.getProfile(txn.cardId), store.getPolicy()]);
+  const lkeys = linkKeys(txn);
+  const [profile, storedPolicy, linkDocs] = await Promise.all([
+    safe(store.getProfile(txn.cardId), null),
+    safe(store.getPolicy(), defaultPolicy()),
+    safe(store.getJsonMany<LinkDoc>(lkeys.map((k) => k.key)), lkeys.map(() => null)),
+  ]);
+  const policy = withDefaultRules(storedPolicy);
+  const links: Record<string, number> = {};
+  const linkLabels: Record<string, string> = {};
+  lkeys.forEach((k, i) => {
+    links[k.kind] = otherCards(linkDocs[i], txn.cardId, txn.ts);
+    linkLabels[k.kind] = k.label;
+  });
   const { hour, dow } = localClock(txn);
 
   const x = computeFeatures(
@@ -63,7 +88,7 @@ export async function scoreTransaction(txn: NormTxn, store: Store, opts: ScoreOp
   const pred = model.predict(x);
   const modelP = pred.calibrated;
 
-  const hits = evaluateRules({ txn, profile, features: featureMap, hour, policy });
+  const hits = evaluateRules({ txn, profile, features: featureMap, hour, policy, links, linkLabels });
   const list = matchLists(txn, policy);
   const combined = combine(modelP, hits);
 
@@ -132,7 +157,11 @@ export async function scoreTransaction(txn: NormTxn, store: Store, opts: ScoreOp
     caseStatus: decision === "REVIEW" ? "open" : undefined,
     finalDecision: decision === "REVIEW" ? undefined : decision,
   };
-  await Promise.all([store.putProfile(txn.cardId, next), opts.historyOnly ? Promise.resolve() : store.saveRecord(record)]);
-  if (opts.idempotencyKey) await store.setIdempotent(opts.idempotencyKey, record.id);
+  await Promise.all([safe(store.putProfile(txn.cardId, next), undefined), opts.historyOnly ? Promise.resolve() : safe(store.saveRecord(record), undefined)]);
+  if (opts.idempotencyKey) await safe(store.setIdempotent(opts.idempotencyKey, record.id), undefined);
+  if (lkeys.length) {
+    await safe(store.setJsonMany(lkeys.map((k, i) => [k.key, addCard(linkDocs[i], txn.cardId, txn.ts)] as [string, unknown]), LINK_WINDOW_SEC + 3600), undefined);
+  }
+  if (degraded) result.degraded = true;
   return { record, result, replayed: false };
 }

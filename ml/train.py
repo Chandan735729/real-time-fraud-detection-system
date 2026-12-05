@@ -80,6 +80,37 @@ def load(data_dir: Path, sample: int | None) -> pd.DataFrame:
     return df
 
 
+def load_fraudshield(csv_path: Path, sample: int | None) -> pd.DataFrame:
+    """Your OWN history, as exported by GET /api/console/export (one row per decided payment)."""
+    log(f"loading FraudShield export {csv_path}")
+    raw = pd.read_csv(csv_path)
+    need = {"timestamp", "amount_usd", "card_id", "label"}
+    if not need.issubset(raw.columns):
+        raise SystemExit(f"export is missing columns: {sorted(need - set(raw.columns))}")
+    df = pd.DataFrame({
+        "TransactionID": np.arange(len(raw)),
+        "isFraud": (raw["label"].astype(str).str.lower() == "fraud").astype(int),
+        "t": raw["timestamp"].astype(float),
+        "amt": raw["amount_usd"].astype(float),
+        "uid": raw["card_id"].astype(str),
+        "card_network": raw.get("card_network"), "card_type": raw.get("card_type"),
+        "p_email": raw.get("email_domain"), "r_email": raw.get("recipient_email_domain"),
+        "device_type": raw.get("device_type"), "os_raw": raw.get("os"), "browser_raw": raw.get("browser"),
+        "screen_raw": raw.get("screen"), "model_raw": raw.get("device_model"),
+        "account_age_raw": raw.get("account_age_days"),
+    })
+    for c in ("card_network", "card_type", "p_email", "r_email", "device_type"):
+        df[c] = df[c].astype("object").where(df[c].notna(), np.nan).map(lambda v: v.lower() if isinstance(v, str) else v)
+    df = df.sort_values(["t", "TransactionID"]).reset_index(drop=True)
+    if sample:
+        df = df.iloc[:sample].copy()
+    log(f"rows={len(df):,} fraud_rate={df['isFraud'].mean():.4%}")
+    if len(df) < 2000 or df["isFraud"].sum() < 50:
+        raise SystemExit("Not enough labelled history to train reliably (need >= 2,000 settled payments and >= 50 "
+                         "confirmed frauds). Keep collecting feedback, or keep using the shipped model.")
+    return df
+
+
 def pr_at(y, p, thr):
     pred = p >= thr
     tp = int((pred & (y == 1)).sum())
@@ -147,8 +178,12 @@ def export_booster(model: XGBClassifier, best_iter: int) -> tuple[list, float]:
 
 
 def main():
+    global OUT
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=str(ROOT / "data"))
+    ap.add_argument("--data", default=str(ROOT / "data"),
+                    help="IEEE-CIS folder (default), or a CSV from /api/console/export with --format fraudshield")
+    ap.add_argument("--format", default="ieee", choices=["ieee", "fraudshield"])
+    ap.add_argument("--out-dir", default=str(OUT), help="where to write the model files (default: model/)")
     ap.add_argument("--sample", type=int, default=None)
     ap.add_argument("--depth", type=int, default=5)
     ap.add_argument("--min-child-weight", type=float, default=5)
@@ -171,7 +206,8 @@ def main():
         DEVICE = args.device
     log(f"training device: {DEVICE}")
 
-    df = load(Path(args.data), args.sample)
+    OUT = Path(args.out_dir)
+    df = load_fraudshield(Path(args.data), args.sample) if args.format == "fraudshield" else load(Path(args.data), args.sample)
 
     n = len(df)
     i_tr, i_va = int(n * 0.70), int(n * 0.85)
@@ -213,6 +249,8 @@ def main():
     arms["weight"] = fit_arm("class weight", Xtr, ytr, Xva, yva, {**base, "scale_pos_weight": min(spw, 10.0)})
     # --- arm 3: SMOTE-NC (training data only!)
     from imblearn.over_sampling import SMOTENC
+    if int(ytr.sum()) < 10:
+        raise SystemExit("too few frauds in the training window for the imbalance study")
     cat_idx = [FEATURES.index(c) for c in ("card_network", "card_type", "device_type", "email_match",
                                            "os_family", "browser_family", "browser_mobile", "device_brand",
                                            "new_p_email", "new_r_email", "new_device_type")]
@@ -357,11 +395,11 @@ def main():
         "thresholds": {"review": t_review, "decline": t_decline, "f1_optimal": t_f1},
         "reference": ref,
     }
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "fraud_model.json").write_text(json.dumps(model_json, separators=(",", ":")))
     (OUT / "metrics.json").write_text(json.dumps({**metrics, "version": version}, indent=1))
     size = (OUT / "fraud_model.json").stat().st_size / 1e6
-    log(f"wrote model/fraud_model.json ({size:.2f} MB, {len(trees)} trees)")
+    log(f"wrote {OUT / 'fraud_model.json'} ({size:.2f} MB, {len(trees)} trees)")
 
     # ---- parity fixtures: replay complete histories of some cards ----
     rng = np.random.default_rng(SEED)
@@ -405,7 +443,7 @@ def main():
         })
     events.sort(key=lambda e: (e["uid"], e["t"]))
     (OUT / "parity.json").write_text(json.dumps({"features": FEATURES, "events": events}, separators=(",", ":")))
-    log(f"wrote model/parity.json ({len(events)} events, {len(pick)} cards)")
+    log(f"wrote {OUT / 'parity.json'} ({len(events)} events, {len(pick)} cards)")
 
     log("---- HELD-OUT TEST RESULTS ----")
     log(f"ROC-AUC {metrics['test']['roc_auc']:.4f}   PR-AUC {metrics['test']['pr_auc']:.4f}  "

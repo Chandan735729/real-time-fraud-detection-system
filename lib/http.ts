@@ -78,6 +78,7 @@ export function publicResult(rec: { id: string; result: import("@/lib/types").Sc
     rules_triggered: r.rules.map((x) => ({ id: x.id, name: x.name, weight: x.weight, message: x.message })),
     ...(explain ? { explanation: r.contributions.map((c) => ({ feature: c.feature, value: c.value, contribution: c.contrib })) } : {}),
     list_match: r.listMatch ?? null,
+    degraded: r.degraded ?? false,
     latency_ms: r.latencyMs,
     model_version: r.modelVersion,
     policy_version: r.policyVersion,

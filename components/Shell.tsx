@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { LiveProvider, useLive } from "./live";
+import { LiveProvider, api, useLive } from "./live";
 import { Icons } from "./ui";
 
 const NAV: { href: string; label: string; icon: ReactNode; title: string; section?: string }[] = [
@@ -20,6 +21,14 @@ function Inner({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { stats, running, error } = useLive();
   const cur = NAV.find((n) => (n.href === "/" ? path === "/" : path.startsWith(n.href)));
+  const [auth, setAuth] = useState<{ consoleAuth: boolean; user: string | null } | null>(null);
+  useEffect(() => {
+    api<{ consoleAuth: boolean; user: string | null }>("/api/console/meta").then(setAuth).catch(() => {});
+  }, []);
+  const signOut = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    window.location.href = "/login";
+  };
   return (
     <div className="shell">
       <aside className="side">
@@ -56,6 +65,16 @@ function Inner({ children }: { children: ReactNode }) {
             <span className={`dot ${running ? "pulse" : ""}`} />
             {running ? `Streaming · ${stats?.tps ?? 0} tx/s` : "Stream paused"}
           </span>
+          {auth && !auth.consoleAuth && (
+            <span className="pill" style={{ color: "var(--warn)" }} title="CONSOLE_PASSWORD is not set: anyone with the link can use this console. Set it on Vercel for real use.">
+              Demo mode · console open
+            </span>
+          )}
+          {auth?.consoleAuth && auth.user && (
+            <button className="pill" style={{ cursor: "pointer" }} onClick={() => void signOut()} title="Sign out">
+              {auth.user} · Sign out
+            </button>
+          )}
           <span className="pill" title="Where state is stored">{stats?.store === "upstash" ? "Store: Upstash Redis" : "Store: in-memory"}</span>
         </header>
         <main className="page">{children}</main>
@@ -65,6 +84,8 @@ function Inner({ children }: { children: ReactNode }) {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  // the sign-in page renders without the console chrome (and without polling protected endpoints)
+  if (usePathname() === "/login") return <>{children}</>;
   return (
     <LiveProvider>
       <Inner>{children}</Inner>

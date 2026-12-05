@@ -172,6 +172,41 @@ async function engine() {
     }
   }
 
+  // cross-card linking: one device used by many different cards
+  {
+    let last: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const c = mk({ transaction_id: `link_${i}`, amount: 2.5, card: { id: `card_link_${i}`, network: "visa", type: "credit" }, device: { id: "dev_shared_bot", type: "desktop", ip: "185.1.2.3" }, timestamp: new Date((now + 900 + i * 30) * 1000).toISOString() });
+      if (c.ok) last = (await scoreTransaction(c.txn, store)).result.rules.map((x) => x.id);
+    }
+    check("shared device across 4 other cards fires shared_identity", last.includes("shared_identity"), JSON.stringify(last));
+  }
+
+  // degraded mode: a store that throws must still yield a decision, flagged degraded
+  {
+    const broken = new MemoryStore();
+    const boom = async () => { throw new Error("store down"); };
+    Object.assign(broken, { getProfile: boom, getPolicy: boom, getJsonMany: boom, putProfile: boom, saveRecord: boom, setJsonMany: boom });
+    const g = mk({ transaction_id: "degraded_1" });
+    if (g.ok) {
+      const r = await scoreTransaction(g.txn, broken);
+      check("store outage still returns a decision", ["APPROVE", "REVIEW", "DECLINE"].includes(r.result.decision));
+      check("store outage is flagged degraded", r.result.degraded === true);
+    }
+  }
+
+  // session tokens: valid, tampered, expired
+  {
+    process.env.CONSOLE_PASSWORD = "test-pass";
+    const { createSession, verifySession } = await import("../lib/session");
+    const tok = await createSession("alice");
+    check("valid session verifies", (await verifySession(tok)) === "alice");
+    check("tampered session rejected", (await verifySession(tok.replace(/.$/, tok.endsWith("0") ? "1" : "0"))) === null);
+    const [u, , sig] = tok.split(".");
+    check("expired session rejected", (await verifySession(`${u}.1000.${sig}`)) === null);
+    delete process.env.CONSOLE_PASSWORD;
+  }
+
   // idempotency
   const e1 = mk({ transaction_id: "idem_1" });
   if (e1.ok) {

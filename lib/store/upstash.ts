@@ -18,6 +18,8 @@ export class UpstashStore implements Store {
 
   private async pipe(cmds: Cmd[]): Promise<unknown[]> {
     const res = await fetch(`${this.url}/pipeline`, {
+      // hard deadline so a slow store cannot stall a payment decision (the engine then degrades gracefully)
+      signal: AbortSignal.timeout(Number(process.env.STORE_TIMEOUT_MS ?? 1500)),
       method: "POST",
       headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
       body: JSON.stringify(cmds),
@@ -88,6 +90,15 @@ export class UpstashStore implements Store {
   }
   async setMeta(key: string, v: string) {
     await this.pipe([["SET", this.k(`meta:${key}`), v]]);
+  }
+  async getJsonMany<T>(keys: string[]) {
+    if (!keys.length) return [];
+    const [vals] = (await this.pipe([["MGET", ...keys.map((k) => this.k(`doc:${k}`))]])) as [(string | null)[]];
+    return vals.map((v) => (v ? (JSON.parse(v) as T) : null));
+  }
+  async setJsonMany(entries: [string, unknown][], ttlSec: number) {
+    if (!entries.length) return;
+    await this.pipe(entries.map(([k, v]) => ["SET", this.k(`doc:${k}`), JSON.stringify(v), "EX", ttlSec]));
   }
   async incr(key: string, by: number, ttlSec: number) {
     const [v] = await this.pipe([["INCRBY", this.k(`q:${key}`), by], ["EXPIRE", this.k(`q:${key}`), ttlSec]]);

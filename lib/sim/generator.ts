@@ -200,15 +200,21 @@ export function cardTesting(now: number, r: Rng): NormTxn[] {
   const city = r.pick(FOREIGN);
   const out: NormTxn[] = [];
   const botDev = `dev_bot_${r.int(1000, 9999)}`;
+  const botIp = `185.${r.int(1, 254)}.${r.int(1, 254)}.${r.int(1, 254)}`;
+  // half of the attacks run one stolen card; the other half are a bot cycling through a list of
+  // different stolen cards from the SAME device / IP (caught by the cross-card linking rule)
+  const multiCard = r.chance(0.5);
   for (let i = 0; i < n; i++) {
-    const t = base(stolen, now - (n - 1 - i) * gap, r);
+    const card: Customer = multiCard ? { ...stolen, cardId: `card_x${r.int(100000, 9999999).toString(36)}`, idx: -1 } : stolen;
+    const t = base(card, now - (n - 1 - i) * gap, r);
+    if (multiCard) t.sim = { fraud: true, scenario: "card_testing" };
     const usd = 0.5 + r.next() * 2.5;
     t.amount = Math.round(usd * 100) / 100;
     t.currency = "USD";
     t.amountUsd = t.amount;
     t.merchantCategory = r.pick(["streaming", "marketplace", "software"]);
     applyDevice(t, { id: botDev, type: "desktop", os: "Linux", browser: "chrome 90.0", screen: "800x600", model: "rv:90.0" });
-    t.ip = `185.${r.int(1, 254)}.${r.int(1, 254)}.${r.int(1, 254)}`;
+    t.ip = botIp;
     t.geo = { lat: city.lat, lon: city.lon, country: city.country, city: city.name };
     t.sim = { fraud: true, scenario: "card_testing" };
     out.push(t);

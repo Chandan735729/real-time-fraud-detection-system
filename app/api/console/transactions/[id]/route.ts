@@ -1,6 +1,7 @@
 import { resolveCase, type Resolution } from "@/lib/engine/cases";
 import { apiError, json, readJson, sameOrigin } from "@/lib/http";
 import { getStore } from "@/lib/store";
+import { SESSION_COOKIE, readCookie, verifySession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return apiError(422, "validation_failed", "action must be confirm_fraud | mark_legit | note");
   }
   const { id } = await ctx.params;
-  const rec = await resolveCase(getStore(), decodeURIComponent(id), b.action, (b.by ?? "analyst").slice(0, 40), b.note);
+  // the signed-in analyst is recorded on the label (falls back to the client-supplied name in demo mode)
+  const sessionUser = await verifySession(readCookie(req.headers.get("cookie"), SESSION_COOKIE));
+  const rec = await resolveCase(getStore(), decodeURIComponent(id), b.action, (sessionUser ?? b.by ?? "analyst").slice(0, 40), b.note);
   if (!rec) return apiError(404, "not_found", "Transaction not found");
   return json({ record: rec });
 }

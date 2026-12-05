@@ -71,6 +71,9 @@ function run(cmd: (string | number)[]): unknown {
   // a second store instance (= another serverless instance) sees the same state
   const other = new UpstashStore(url, TOKEN);
   ok("second instance sees shared state", (await other.getProfile("card_up"))?.n === 2 && (await other.listRecords(5)).length === 2);
+  await store.setJsonMany([["lnk:device:d1", { cards: [["c1", 1]] }]], 60);
+  const [doc, missing] = await other.getJsonMany<{ cards: [string, number][] }>(["lnk:device:d1", "lnk:device:none"]);
+  ok("link index round-trips across instances", doc?.cards[0][0] === "c1" && missing === null);
   ok("quota counter increments atomically", (await store.incr("sim:d", 5, 60)) === 5 && (await other.incr("sim:d", 7, 60)) === 12);
   await store.reset();
   ok("reset clears namespace", (await other.listRecords(5)).length === 0 && (await other.getProfile("card_up")) === null);
