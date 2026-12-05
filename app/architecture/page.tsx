@@ -20,7 +20,7 @@ const Arrow = ({ x1, y1, x2, y2, dash = false }: { x1: number; y1: number; x2: n
 export default function Architecture() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <Card title="Runtime path (what happens in ~3 ms)" sub="all on Vercel serverless functions - no server to run">
+      <Card title="Runtime path (score in ~0.1 ms, full explanation in ~30 ms)" sub="all on Vercel serverless functions - no server to run">
         <svg viewBox="0 0 1060 330" width="100%" style={{ display: "block" }}>
           <defs>
             <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b667c" /></marker>
@@ -76,10 +76,10 @@ export default function Architecture() {
           </defs>
           {[
             ["IEEE-CIS", "590k tx · 3.5% fraud"],
-            ["Portable features", "velocity · amount · email"],
+            ["44 portable features", "behaviour · device · email"],
             ["Time split", "70 / 15 / 15 by time"],
-            ["Imbalance study", "none · weight · SMOTE-NC"],
-            ["XGBoost + calibration", "isotonic · thresholds"],
+            ["Imbalance + tuning", "SMOTE study · GPU search"],
+            ["Tuned XGBoost", "recency weights · isotonic"],
             ["Export JSON", "trees + covers"],
             ["Parity test", "Python == TypeScript"],
           ].map(([t, s], i) => (

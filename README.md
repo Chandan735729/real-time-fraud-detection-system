@@ -28,7 +28,7 @@
 | ![Overview: live KPIs, decisions over time, why payments get flagged](assets/images/01-overview.jpg) | ![Decision explanation: reason codes plus exact TreeSHAP breakdown](assets/images/02-decision-explanation.jpg) |
 | **Overview & live demo** — KPIs, 24 h decisions, top flag reasons, live feed | **Explainable decision** — rule hits + model reasons + exact TreeSHAP for one DECLINE |
 | ![Model card: strategy comparison, ROC / PR curves, operating points](assets/images/03-model-card.jpg) | ![API playground: scoring a suspicious payment](assets/images/04-api-playground.jpg) |
-| **Model card** — SMOTE vs baseline vs class-weight, ROC/PR, feature importance | **API playground** — one JSON in, decision + reasons out |
+| **Model card** — v2 held-out metrics, SMOTE vs class-weight vs tuned XGBoost | **API playground** — one JSON in, decision + reasons out |
 
 ![Architecture: runtime path and offline training path](assets/images/05-architecture.jpg)
 

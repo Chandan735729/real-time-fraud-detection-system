@@ -31,7 +31,7 @@ export default function Overview() {
       <div className="hero">
         <h2>Stop fraud before the payment is captured.</h2>
         <p>
-          FraudShield scores every payment in a few milliseconds using an XGBoost model trained on the IEEE-CIS dataset (SMOTE benchmarked), live per-card velocity features and a configurable rules engine, then returns <b>approve / review / decline</b> with human-readable reasons. Use the generator below to replay card-testing, account-takeover and impossible-travel attacks and watch them get caught.
+          FraudShield scores every payment in a few milliseconds using a GPU-tuned XGBoost model (44 features, trained on IEEE-CIS, SMOTE benchmarked), live per-card behaviour and device signals and a configurable rules engine, then returns <b>approve / review / decline</b> with human-readable reasons. Use the generator below to replay card-testing, account-takeover and impossible-travel attacks and watch them get caught.
         </p>
       </div>
 
